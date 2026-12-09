@@ -1,0 +1,7 @@
+node_modules/
+.DS_Store
+Thumbs.db
+
+# Copias privadas del torneo (Datos > Descargar copia): llevan los resultados
+# ocultos, así que nunca deben acabar en el repositorio público.
+minitab-*.json

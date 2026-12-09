@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>minitab</title>
+  <meta name="description" content="Tab para torneos de debate BP: sorteo con power pairing, jueces, resultados y clasificación.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body class="panel">
+  <header class="cabecera">
+    <div class="cabecera-interior">
+      <p class="marca-app">minitab</p>
+      <h1 id="titulo-torneo">Torneo</h1>
+      <a class="boton enlace-publico" href="publico.html?local" target="_blank" rel="noopener">Abrir pantalla pública</a>
+    </div>
+    <nav class="pestanas" aria-label="Secciones">
+      <a href="#torneo" data-pestana="torneo">Torneo</a>
+      <a href="#equipos" data-pestana="equipos">Equipos</a>
+      <a href="#jueces" data-pestana="jueces">Jueces</a>
+      <a href="#rondas" data-pestana="rondas">Rondas</a>
+      <a href="#clasificacion" data-pestana="clasificacion">Clasificación</a>
+      <a href="#datos" data-pestana="datos">Datos</a>
+    </nav>
+  </header>
+
+  <div id="mensaje" class="mensaje" role="status" aria-live="polite" hidden></div>
+  <main id="contenido" class="contenido"></main>
+
+  <noscript><p class="vacio">minitab necesita JavaScript activado.</p></noscript>
+  <script type="module" src="js/app/app.js"></script>
+</body>
+</html>

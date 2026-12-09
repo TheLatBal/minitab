@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sorteo</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body class="publico">
+  <header class="cabecera">
+    <div class="cabecera-interior">
+      <h1 id="titulo-torneo">minitab</h1>
+      <p id="actualizado" class="actualizado"></p>
+      <button type="button" id="proyector" class="boton" aria-pressed="false">Modo proyector</button>
+    </div>
+    <p class="leyenda">
+      <span class="leyenda-gobierno">Gobierno: OG y CG</span>
+      <span class="leyenda-oposicion">Oposición: OO y CO</span>
+      <span>El primer juez de cada sala preside.</span>
+    </p>
+  </header>
+
+  <main id="contenido" class="contenido"></main>
+
+  <script type="module" src="js/publico-pagina.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# Pasa las pruebas del motor (sorteo, jueces, resultados...) en cada cambio
+# y en cada pull request, para ver de un vistazo si un cambio rompe algo.
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
