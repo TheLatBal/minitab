@@ -7,30 +7,42 @@
    ========================================================================== */
 
 :root {
+  /* Colores de DebatUPV (sacados de su Instagram, @debat_upv) ---------------------
+     Verde oscuro #0B4D43 y rosa #E5738A, con sus pasteles: rosa claro #FEBEBF,
+     melocotón #FDCE96, salvia #CBE6BB y arena #D8C59D.                              */
+  --marca: #0b4d43;            /* cabecera, botón principal, bancos de gobierno */
+  --marca-oscuro: #083a33;     /* botón principal al pasar el ratón */
+  --rosa: #e5738a;
+  --sobre-marca: #ffffff;      /* texto sobre la cabecera */
+  --sobre-marca-suave: #bfdccf; /* texto secundario sobre la cabecera */
+
   /* Colores base */
-  --papel: #edf0eb;            /* fondo de la página */
+  --papel: #f3f6f1;            /* fondo de la página */
   --superficie: #ffffff;       /* tarjetas, tablas y formularios */
-  --tinta: #18231d;            /* texto principal, cabecera y botón principal */
-  --tinta-suave: #56625b;      /* textos de ayuda, etiquetas */
-  --linea: #c9d2cb;            /* bordes y separadores */
+  --tinta: #17302b;            /* texto principal */
+  --tinta-suave: #50625d;      /* textos de ayuda, etiquetas */
+  --linea: #cbd8d2;            /* bordes y separadores */
 
-  /* Los bancos: gobierno (OG, CG) y oposición (OO, CO) */
-  --gobierno: #2f6b4f;
-  --gobierno-claro: #e2ede6;
-  --oposicion: #8c2f39;
-  --oposicion-claro: #f4e3e4;
+  /* Los bancos: gobierno (OG, CG) en verde y oposición (OO, CO) en rosa */
+  --gobierno: var(--marca);
+  --gobierno-texto: var(--marca);
+  --gobierno-claro: #e3f0da;        /* salvia suave */
+  --oposicion: var(--rosa);         /* bordes y leyenda */
+  --oposicion-texto: #a8324d;       /* letras OO / CO: más oscuro para que se lea bien */
+  --oposicion-claro: #fde3e4;       /* rosa claro suave */
 
-  /* Detalles: selección, foco del teclado, primer puesto */
-  --laton: #a87a22;
-  --laton-claro: #f6ecd6;
+  /* Detalles: selección, arrastre, foco del teclado, primer puesto (melocotón) */
+  --resalte: #c27718;
+  --resalte-claro: #fdce96;
+  --resalte-suave: #feefda;    /* fondo de la sala sobre la que estás arrastrando */
 
   /* Mensajes */
   --aviso: #6b4a00;
-  --aviso-claro: #fdf1d2;
-  --error: #a3262a;
+  --aviso-claro: #fdf0d9;
+  --error: #b3261e;
   --error-claro: #fbe7e6;
-  --ok: #2f6b4f;
-  --ok-claro: #e2ede6;
+  --ok: var(--marca);
+  --ok-claro: #e3f0da;
 
   /* Letras */
   --letra: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -88,15 +100,15 @@ code {
 }
 
 :focus-visible {
-  outline: 3px solid var(--laton);
+  outline: 3px solid var(--resalte);
   outline-offset: 2px;
 }
 
 /* --- Cabecera y pestañas ---------------------------------------------------- */
 
 .cabecera {
-  background: var(--tinta);
-  color: #fff;
+  background: var(--marca);
+  color: var(--sobre-marca);
 }
 
 .cabecera-interior {
@@ -120,16 +132,16 @@ code {
   margin: 0;
   font-family: var(--letra-titulos);
   font-size: var(--t-medio);
-  color: #b9c7be;
+  color: var(--sobre-marca-suave);
 }
 
 .cabecera .boton {
   background: transparent;
-  color: #fff;
-  border-color: #6f8178;
+  color: var(--sobre-marca);
+  border-color: rgba(255, 255, 255, 0.55);
 }
 .cabecera .boton:hover { background: rgba(255, 255, 255, 0.1); }
-.cabecera .boton[aria-pressed="true"] { background: var(--laton); border-color: var(--laton); }
+.cabecera .boton[aria-pressed="true"] { background: var(--resalte); border-color: var(--resalte); color: var(--tinta); }
 
 .pestanas {
   max-width: var(--ancho-maximo);
@@ -142,16 +154,16 @@ code {
 
 .pestanas a {
   padding: 0.6rem 0.8rem 0.5rem;
-  color: #c9d5cd;
+  color: var(--sobre-marca-suave);
   text-decoration: none;
   font-weight: 500;
   white-space: nowrap;
   border-bottom: 3px solid transparent;
 }
-.pestanas a:hover { color: #fff; }
+.pestanas a:hover { color: var(--sobre-marca); }
 .pestanas a[aria-current="page"] {
-  color: #fff;
-  border-bottom-color: var(--laton);
+  color: var(--sobre-marca);
+  border-bottom-color: var(--sobre-marca);
 }
 
 /* --- Contenido y bloques ----------------------------------------------------- */
@@ -272,8 +284,8 @@ input.numero { width: 5.5rem; }
   line-height: 1.3;
 }
 .boton:hover { background: var(--papel); }
-.boton.primario { background: var(--tinta); color: #fff; }
-.boton.primario:hover { background: #2b3a31; }
+.boton.primario { background: var(--marca); border-color: var(--marca); color: #fff; }
+.boton.primario:hover { background: var(--marca-oscuro); }
 .boton.pequeno { font-size: 0.85rem; padding: 0.25rem 0.6rem; }
 
 .boton-texto {
@@ -443,8 +455,8 @@ input.numero { width: 5.5rem; }
   line-height: 1.6;
   min-width: 1.6rem;
 }
-.gobierno .banco-pos { color: var(--gobierno); }
-.oposicion .banco-pos { color: var(--oposicion); }
+.gobierno .banco-pos { color: var(--gobierno-texto); }
+.oposicion .banco-pos { color: var(--oposicion-texto); }
 
 .banco-contenido {
   display: flex;
@@ -474,8 +486,8 @@ input.numero { width: 5.5rem; }
 }
 .chip-equipo:hover { border-bottom-style: solid; }
 .chip-equipo.seleccionado, .chip-juez.seleccionado {
-  background: var(--laton-claro);
-  outline: 2px solid var(--laton);
+  background: var(--resalte-claro);
+  outline: 2px solid var(--resalte);
   outline-offset: 1px;
   border-radius: 2px;
 }
@@ -499,7 +511,7 @@ input.numero { width: 5.5rem; }
   border-radius: var(--radio-pequeno);
   border: 1px solid var(--tinta-suave);
 }
-.puesto.p1 { background: var(--laton); border-color: var(--laton); color: #fff; }
+.puesto.p1 { background: var(--resalte-claro); border-color: var(--resalte); color: var(--tinta); }
 .puesto.p2 { background: var(--superficie); }
 .puesto.p3, .puesto.p4 { border-color: var(--linea); color: var(--tinta-suave); }
 .notas {
@@ -537,6 +549,58 @@ input.numero { width: 5.5rem; }
   cursor: pointer;
 }
 
+/* --- Arrastrar y soltar (borrador) -----------------------------------------------------
+   Los jueces y los equipos del borrador se pueden arrastrar con ratón o con el dedo.    */
+
+[data-arrastrar] {
+  cursor: grab;
+  touch-action: none;          /* en móvil, arrastrar no desplaza la página */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.arrastrando, .arrastrando * { cursor: grabbing !important; }
+.arrastrando { user-select: none; -webkit-user-select: none; }
+
+/* La copia que sigue al puntero */
+.fantasma {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  pointer-events: none;
+  background: var(--superficie);
+  border: 2px solid var(--resalte) !important;
+  border-radius: var(--radio-pequeno);
+  padding: 0.2rem 0.5rem !important;
+  box-shadow: 0 8px 24px rgba(28, 43, 40, 0.25);
+  white-space: nowrap;
+}
+
+/* Lo que se está arrastrando, en su sitio original */
+.origen { opacity: 0.35; }
+
+/* Mientras se arrastra, los sitios donde se puede soltar se marcan al pasar por encima */
+.sala.destino, .banquillo.destino {
+  outline: 3px dashed var(--resalte);
+  outline-offset: 3px;
+  background: var(--resalte-suave);
+}
+.linea-presidente.destino, .banco.destino, .chip-juez.destino {
+  outline: 3px solid var(--resalte);
+  outline-offset: 1px;
+  background: var(--resalte-claro);
+  border-radius: var(--radio-pequeno);
+}
+.linea-presidente { border-radius: var(--radio-pequeno); padding: 0.1rem 0.2rem; margin: -0.1rem -0.2rem; }
+.hueco {
+  font-size: var(--t-pequeno);
+  color: var(--tinta-suave);
+  border: 1px dashed var(--linea);
+  border-radius: var(--radio-pequeno);
+  padding: 0.1rem 0.5rem;
+}
+.banquillo { padding: 0.5rem; margin-left: -0.5rem; margin-right: -0.5rem; border-radius: var(--radio); }
+
 /* --- Rondas en el panel ---------------------------------------------------------------- */
 
 .acciones-sorteo {
@@ -558,9 +622,9 @@ input.numero { width: 5.5rem; }
 
 .borrador {
   padding: 1rem;
-  border: 2px dashed var(--laton);
+  border: 2px dashed var(--resalte);
   border-radius: var(--radio);
-  background: #f7f8f4;
+  background: #fbfcfa;
 }
 
 .banquillo {
@@ -598,8 +662,8 @@ input.numero { width: 5.5rem; }
   font-weight: 600;
   color: var(--tinta);
 }
-.tabla.resultado th.gobierno { border-left-color: var(--gobierno); color: var(--gobierno); background: var(--gobierno-claro); }
-.tabla.resultado th.oposicion { border-left-color: var(--oposicion); color: var(--oposicion); background: var(--oposicion-claro); }
+.tabla.resultado th.gobierno { border-left-color: var(--gobierno); color: var(--gobierno-texto); background: var(--gobierno-claro); }
+.tabla.resultado th.oposicion { border-left-color: var(--oposicion); color: var(--oposicion-texto); background: var(--oposicion-claro); }
 .tabla.resultado td.orador { white-space: nowrap; }
 .tabla.resultado td.orador select { max-width: 10rem; }
 .tabla.resultado .suma { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -609,7 +673,7 @@ input.numero { width: 5.5rem; }
 /* --- Pantalla pública -------------------------------------------------------------------- */
 
 .publico .cabecera-interior { align-items: center; }
-.actualizado { margin: 0; color: #b9c7be; font-size: 0.9rem; }
+.actualizado { margin: 0; color: var(--sobre-marca-suave); font-size: 0.9rem; }
 .actualizado:empty { display: none; }
 
 .leyenda {
@@ -619,7 +683,7 @@ input.numero { width: 5.5rem; }
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1.25rem;
-  color: #c9d5cd;
+  color: var(--sobre-marca-suave);
   font-size: 0.9rem;
 }
 .leyenda-gobierno::before, .leyenda-oposicion::before {
@@ -631,8 +695,8 @@ input.numero { width: 5.5rem; }
   border-radius: 2px;
   vertical-align: -0.05em;
 }
-.leyenda-gobierno::before { background: #7fb79a; }
-.leyenda-oposicion::before { background: #d48a93; }
+.leyenda-gobierno::before { background: #cbe6bb; }
+.leyenda-oposicion::before { background: var(--oposicion); }
 
 .ronda-actual h2 { font-size: var(--t-enorme); }
 

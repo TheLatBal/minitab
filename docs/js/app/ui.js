@@ -14,14 +14,14 @@ export const esGobierno = (pos) => pos === "OG" || pos === "CG";
  * Tarjeta de una sala con los cuatro bancos (gobierno a la izquierda, oposición a la
  * derecha, como en la cámara). `contenidoBanco(pos)` devuelve el HTML de cada banco.
  */
-export function tarjetaSala({ sala, etiqueta = "", contenidoBanco, pie = "", clase = "" }) {
+export function tarjetaSala({ sala, etiqueta = "", contenidoBanco, pie = "", clase = "", atributos = "", atributosBanco = () => "" }) {
   const banco = (pos) => `
-    <div class="banco ${esGobierno(pos) ? "gobierno" : "oposicion"}" title="${NOMBRE_POSICION[pos]}">
+    <div class="banco ${esGobierno(pos) ? "gobierno" : "oposicion"}" title="${NOMBRE_POSICION[pos]}" ${atributosBanco(pos)}>
       <span class="banco-pos">${pos}</span>
       <div class="banco-contenido">${contenidoBanco(pos)}</div>
     </div>`;
   return `
-    <article class="sala ${clase}">
+    <article class="sala ${clase}" ${atributos}>
       <header class="sala-cabecera">
         <h3 class="sala-nombre">${esc(sala)}</h3>
         ${etiqueta ? `<span class="sala-etiqueta">${etiqueta}</span>` : ""}

@@ -113,10 +113,15 @@ La regla de 1.4 es la que impide que lo usen en `main`.
    power pairing siempre que se pueda. Si no hay otra forma de evitar una repetición, cambia de
    sala al mínimo de equipos y te avisa.
 3. Revisa el **borrador**. Arriba salen los avisos (alguien fuera de su grupo, conflictos de
-   jueces...). Para cambiar algo a mano:
-   - Equipos: pulsa uno y después otro para intercambiarlos.
-   - Jueces: pulsa uno y después otro, o pulsa uno y luego **Poner aquí** en otra sala.
-     **Que presida** cambia el presidente.
+   jueces...). Para cambiar algo a mano, **arrastra** (con el ratón o con el dedo):
+   - Un juez a otra sala, para moverlo allí.
+   - Un juez encima de otro, para intercambiarlos.
+   - Un juez a la línea **Preside** de una sala, para que presida.
+   - Un juez a **Jueces sin sala**, para quitarlo (y de ahí a una sala, para ponerlo).
+   - Un equipo encima de otro, para intercambiarlos.
+
+   Si arrastras cerca del borde de la ventana, la página se desplaza sola. **Esc** cancela.
+   También funciona sin arrastrar: pulsa uno y luego el otro.
 4. **Confirmar sorteo** y marca **Sorteo publicado**.
 5. Proyecta la pantalla pública (**Abrir pantalla pública**, botón **Modo proyector**).
 6. Cuando lleguen las papeletas, **Meter resultado** en cada sala: puntuaciones de orador
@@ -160,7 +165,8 @@ o al azar. Luego apuntas el ganador. La final no cuenta para las clasificaciones
 
 Todo el estilo está en [`docs/css/estilo.css`](docs/css/estilo.css). Al principio están las
 variables (colores de gobierno y oposición, fondo, letras, tamaños), y cada bloque lleva un
-comentario con lo que pinta.
+comentario con lo que pinta. Los colores son los de DebatUPV: el verde #0B4D43 y el rosa #E5738A
+de su Instagram, con sus pasteles.
 
 - **Desde GitHub**: abre el archivo, pulsa el lápiz, cambia y **Commit changes**.
 - **Para probarlo en tu ordenador antes de subirlo**: no basta con abrir `index.html` con doble
@@ -192,6 +198,7 @@ docs/                       la web (lo que publica GitHub Pages)
     clasificacion.js        clasificaciones (siempre calculadas, nunca guardadas)
     publico.js              qué se publica y qué no
   js/app/                   el panel (pantalla)
+    arrastrar.js            arrastrar y soltar jueces y equipos (ratón y táctil)
   js/publico-pagina.js      la pantalla pública
 tests/motor.test.js         pruebas sobre cientos de torneos aleatorios
 ```

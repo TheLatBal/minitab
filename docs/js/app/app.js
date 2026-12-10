@@ -2,6 +2,7 @@
 
 import * as M from "../motor/index.js";
 import { cargarBorrador, cargarTorneo, guardarBorrador, guardarTorneo, torneoDeEjemplo } from "./almacen.js";
+import { activarArrastre } from "./arrastrar.js";
 import { descargar, esc, leerJSON, ordinal, tarjetaSala } from "./ui.js";
 
 const { POSICIONES } = M;
@@ -289,7 +290,7 @@ function chipEquipo(d, i, pos, editable) {
   ].join("");
   if (!editable) return `<span class="equipo-nombre">${esc(nombreEquipo(id))}</span>${marcas}`;
   return `<button type="button" class="chip-equipo ${sel ? "seleccionado" : ""}" data-accion="sel-equipo"
-    data-d="${i}" data-pos="${pos}" aria-pressed="${sel}">${esc(nombreEquipo(id))}</button>${marcas}`;
+    data-arrastrar="equipo" data-d="${i}" data-pos="${pos}" aria-pressed="${sel}">${esc(nombreEquipo(id))}</button>${marcas}`;
 }
 
 function listaJueces(d, i, editable) {
@@ -300,22 +301,26 @@ function listaJueces(d, i, editable) {
     if (!editable) return `<span class="juez ${papel}">${etiqueta}</span>`;
     return `<span class="juez ${papel}">
       <button type="button" class="chip-juez ${sel ? "seleccionado" : ""}" data-accion="sel-juez" data-id="${id}"
-        aria-pressed="${sel}">${etiqueta}</button>
+        data-arrastrar="juez" data-soltar="juez" aria-pressed="${sel}">${etiqueta}</button>
       ${papel === "panelista" ? `<button type="button" class="boton-texto" data-accion="presidente" data-d="${i}" data-id="${id}">Que presida</button>` : ""}
     </span>`;
   };
   const presidente = d.jueces[0];
   const partes = [];
-  partes.push(presidente
+  const lineaPresidente = presidente
     ? `<span class="rol">Preside</span> ${chip(presidente, "presidente")}`
-    : `<span class="rol alerta">Sin juez</span>`);
+    : `<span class="rol alerta">Sin juez</span>${editable ? `<span class="hueco">Arrastra aquí a quien presida</span>` : ""}`;
   if (d.jueces.length > 1) partes.push(`<span class="rol">Panel</span> ${d.jueces.slice(1).map((id) => chip(id, "panelista")).join("")}`);
   if (d.trainees.length) partes.push(`<span class="rol">Trainee</span> ${d.trainees.map((id) => chip(id, "trainee")).join("")}`);
   const estaAqui = seleccion?.tipo === "juez" && [...d.jueces, ...d.trainees].includes(seleccion.id);
   if (editable && seleccion?.tipo === "juez" && !estaAqui) {
     partes.push(`<button type="button" class="boton pequeno" data-accion="poner-juez" data-d="${i}">Poner aquí a ${esc(nombreJuez(seleccion.id))}</button>`);
   }
-  return `<div class="jueces">${partes.map((p) => `<div class="jueces-linea">${p}</div>`).join("")}</div>`;
+  const presidir = editable ? ` data-soltar="presidir" data-d="${i}" title="Suelta aquí a un juez para que presida"` : "";
+  return `<div class="jueces">
+    <div class="jueces-linea linea-presidente"${presidir}>${lineaPresidente}</div>
+    ${partes.map((p) => `<div class="jueces-linea">${p}</div>`).join("")}
+  </div>`;
 }
 
 function vistaBorrador() {
@@ -328,11 +333,13 @@ function vistaBorrador() {
     etiqueta: r.eliminatoria ? "Final" : `${d.nivel} pts`,
     contenidoBanco: (pos) => chipEquipo(d, i, pos, editable),
     pie: listaJueces(d, i, editable),
+    atributos: `data-soltar="sala" data-d="${i}"`,
+    atributosBanco: (pos) => `data-soltar="equipo" data-d="${i}" data-pos="${pos}"`,
   })).join("");
   const banquillo = libres.map((j) => {
     const sel = seleccion?.tipo === "juez" && seleccion.id === j.id;
     return `<button type="button" class="chip-juez ${sel ? "seleccionado" : ""} ${j.disponible ? "" : "apagado"}"
-      data-accion="sel-juez" data-id="${j.id}" aria-pressed="${sel}">${esc(j.nombre)} <span class="nivel">${j.nivel}</span></button>`;
+      data-accion="sel-juez" data-arrastrar="juez" data-soltar="juez" data-id="${j.id}" aria-pressed="${sel}">${esc(j.nombre)} <span class="nivel">${j.nivel}</span></button>`;
   }).join("");
   const seleccionado = seleccion?.tipo === "juez" && asignados.has(seleccion.id);
   return `
@@ -341,10 +348,11 @@ function vistaBorrador() {
       ${borrador.avisos.length
         ? `<ul class="avisos">${borrador.avisos.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
         : `<p class="sin-avisos">Nadie repite posición, nadie sale de su grupo y no hay conflictos.</p>`}
-      <p class="ayuda">Para cambiar algo a mano, pulsa un equipo y después otro para intercambiarlos.
-        Con los jueces igual, o pulsa uno y luego «Poner aquí» en otra sala.</p>
+      <p class="ayuda">Para cambiar algo a mano, <strong>arrastra</strong>: un juez a otra sala, encima de otro juez para
+        intercambiarlos, a «Preside» para que presida o a «Jueces sin sala» para quitarlo. Los equipos se intercambian
+        arrastrando uno encima de otro. También funciona pulsando uno y luego el otro.</p>
       <div class="salas">${tarjetas}</div>
-      <div class="banquillo">
+      <div class="banquillo" data-soltar="banquillo">
         <h3>Jueces sin sala</h3>
         ${banquillo || `<p class="ayuda">Todos los jueces tienen sala.</p>`}
         ${seleccionado ? `<button type="button" class="boton pequeno" data-accion="quitar-juez">Dejar sin sala a ${esc(nombreJuez(seleccion.id))}</button>` : ""}
@@ -962,5 +970,44 @@ window.addEventListener("storage", (ev) => {
 });
 
 window.addEventListener("hashchange", () => { seleccion = null; render(); window.scrollTo(0, 0); });
+
+// --- arrastrar y soltar en el borrador ---------------------------------------------------------
+
+activarArrastre({
+  acepta(origen, destino) {
+    if (!borrador) return false;
+    if (origen.arrastrar === "juez") {
+      if (destino.soltar === "juez") return destino.id !== origen.id;
+      if (destino.soltar === "sala" || destino.soltar === "presidir") return true;
+      if (destino.soltar === "banquillo") return salaDeJuez(origen.id) >= 0;
+      return false;
+    }
+    if (origen.arrastrar === "equipo") {
+      return destino.soltar === "equipo" && !(destino.d === origen.d && destino.pos === origen.pos);
+    }
+    return false;
+  },
+  alSoltar(origen, destino) {
+    const debates = borrador.ronda.debates;
+    if (origen.arrastrar === "juez") {
+      const id = origen.id;
+      const sala = Number(destino.d);
+      if (destino.soltar === "juez") intercambiarJueces(id, destino.id);
+      else if (destino.soltar === "banquillo") moverJuez(id, -1);
+      else if (destino.soltar === "sala" && salaDeJuez(id) !== sala) moverJuez(id, sala);
+      else if (destino.soltar === "presidir") {
+        if (salaDeJuez(id) !== sala) moverJuez(id, sala);
+        if (!M.juez(t, id).trainee) debates[sala].jueces = [id, ...debates[sala].jueces.filter((x) => x !== id)];
+      }
+    } else if (origen.arrastrar === "equipo") {
+      const a = debates[Number(origen.d)], b = debates[Number(destino.d)];
+      [a.equipos[origen.pos], b.equipos[destino.pos]] = [b.equipos[destino.pos], a.equipos[origen.pos]];
+    }
+    seleccion = null;
+    recalcularAvisos();
+    guardar();
+    render();
+  },
+});
 
 render();
