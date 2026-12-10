@@ -17,6 +17,7 @@ let editando = null;                  // "numeroRonda:indiceDebate" del resultad
 let intento = null;                   // valores del último intento fallido de guardar resultado
 let errorResultado = null;
 let verComoPublico = false;
+let empate = null;                    // { fase, metodo, candidatos, plazas, error }: empate en el corte por resolver
 let maxSaltos = 1;                    // a cuántos equipos se puede saltar quien cambia de sala
 let mensaje = null;
 let temporizadorMensaje = null;
@@ -73,7 +74,7 @@ function resumenTorneo() {
   const activos = t.equipos.filter((e) => e.activo).length;
   const votan = t.jueces.filter((j) => j.disponible && !j.trainee).length;
   const salas = Math.floor(activos / 4);
-  const partes = [`${activos} equipos activos`];
+  const partes = [`${activos} equipos disponibles`];
   if (activos % 4) partes.push(`faltan ${4 - (activos % 4)} para llenar salas de 4 (añade equipos comodín)`);
   else if (activos) partes.push(`${salas} salas`);
   partes.push(`${votan} jueces disponibles que pueden presidir`);
@@ -111,7 +112,7 @@ function vistaTorneo() {
         </label>
       </div>
       <p class="ayuda">Las semifinales se cruzan como en Tabbycat: 1º, 4º, 5º y 8º en una sala; 2º, 3º, 6º y 7º en la otra.
-        Cuentan solo los equipos activos. Pasan dos equipos de cada semifinal y la final la juegan esos cuatro.</p>
+        Cuentan solo los equipos disponibles. Pasan dos equipos de cada semifinal y la final la juegan esos cuatro.</p>
     </section>
     <section class="bloque">
       <h2>Qué ve el público</h2>
@@ -139,7 +140,7 @@ function vistaEquipos() {
       <td><input data-campo="equipo:orador1" data-id="${e.id}" value="${esc(e.oradores[1]?.nombre)}" aria-label="Segundo orador"></td>
       <td><input data-campo="equipo:club" data-id="${e.id}" value="${esc(e.club)}" aria-label="Club"></td>
       <td class="centro"><input type="checkbox" data-campo="equipo:comodin" data-id="${e.id}" ${checked(e.comodin)} aria-label="Comodín"></td>
-      <td class="centro"><input type="checkbox" data-campo="equipo:activo" data-id="${e.id}" ${checked(e.activo)} aria-label="Activo"></td>
+      <td class="centro"><input type="checkbox" data-campo="equipo:activo" data-id="${e.id}" ${checked(e.activo)} aria-label="Disponible"></td>
       <td><button type="button" class="boton-texto peligro" data-accion="borrar-equipo" data-id="${e.id}">Borrar</button></td>
     </tr>`).join("");
   return `
@@ -166,12 +167,13 @@ function vistaEquipos() {
         <table class="tabla editable">
           <thead><tr><th>Equipo</th><th>Primer orador</th><th>Segundo orador</th><th>Club</th>
             <th class="centro" title="Equipo de relleno: debate pero no sale en las clasificaciones">Comodín</th>
-            <th class="centro" title="Desmárcalo si el equipo se retira: no entra en más sorteos ni en la final">Activo</th><th></th></tr></thead>
+            <th class="centro" title="Desmárcalo si el equipo no está: no entra en ningún sorteo, tampoco en la final">Disponible</th><th></th></tr></thead>
           <tbody>${filas}</tbody>
         </table>
       </div>` : `<p class="vacio">Añade los equipos con el formulario de arriba o pega una lista.</p>`}
       <p class="ayuda">Un comodín es un equipo de relleno para llegar a múltiplo de 4: debate pero no sale en las clasificaciones.
-        Si un equipo se retira, desmarca Activo: no entra en más sorteos ni en la final, pero sigue en la clasificación.
+        Si un equipo ya no está, desmarca Disponible: no entra en ningún sorteo (tampoco semifinales ni final),
+        pero sigue en la clasificación.
         Solo se pueden borrar equipos que aún no han debatido.</p>
     </section>`;
 }
@@ -251,11 +253,13 @@ function vistaRondas() {
       <h2>Rondas</h2>
       ${panelSorteo()}
     </section>
+    ${empate ? panelEmpate() : ""}
     ${borrador ? vistaBorrador() : ""}
     ${[...t.rondas].reverse().map(vistaRonda).join("")}`;
 }
 
 function panelSorteo() {
+  if (empate) return `<p>Hay que resolver un empate antes de sortear.</p>`;
   if (borrador) return `<p>Tienes un borrador sin confirmar. Revísalo abajo y confírmalo o descártalo.</p>`;
   const final = t.rondas.find((r) => r.fase === "final");
   if (final) {
@@ -308,8 +312,8 @@ function panelSorteo() {
       <div class="accion">
         ${metodo(conSemis ? "Posiciones en las semifinales" : "Posiciones en la final")}
         <p class="ayuda">${conSemis
-          ? "Con los 8 primeros activos: 1º, 4º, 5º y 8º en una sala; 2º, 3º, 6º y 7º en la otra. Pasan dos de cada sala a la final."
-          : "Con los 4 primeros activos."} Se cambia en la pestaña Torneo.</p>
+          ? "Con los 8 primeros disponibles: 1º, 4º, 5º y 8º en una sala; 2º, 3º, 6º y 7º en la otra. Pasan dos de cada sala a la final."
+          : "Con los 4 primeros disponibles."} Se cambia en la pestaña Torneo.</p>
         <button type="button" class="boton" data-accion="${conSemis ? "sortear-semis" : "sortear-final"}">${conSemis ? "Sortear las semifinales" : "Sortear la final"}</button>
       </div>` : ""}
     </div>
@@ -380,9 +384,11 @@ function vistaBorrador() {
       data-accion="sel-juez" data-arrastrar="juez" data-soltar="juez" data-id="${j.id}" aria-pressed="${sel}">${esc(j.nombre)} <span class="nivel">${j.nivel}</span></button>`;
   }).join("");
   const seleccionado = seleccion?.tipo === "juez" && asignados.has(seleccion.id);
+  const bloqueos = problemasBorrador();
   return `
     <section class="bloque borrador">
       <h2>Borrador: ${M.nombreRonda(r).toLowerCase()}</h2>
+      ${bloqueos.length ? `<ul class="avisos bloqueos">${bloqueos.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` : ""}
       ${borrador.avisos.length
         ? `<ul class="avisos">${borrador.avisos.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
         : `<p class="sin-avisos">Nadie repite posición, nadie se mueve de la sala que le toca y no hay conflictos.</p>`}
@@ -622,6 +628,24 @@ const VISTAS = {
 
 // --- borrador: cambios a mano ----------------------------------------------------------------
 
+/** Lo que impide confirmar el borrador: equipos o jueces que ya no están disponibles. */
+function problemasBorrador() {
+  const problemas = [];
+  for (const d of borrador.ronda.debates) {
+    for (const id of Object.values(d.equipos)) {
+      if (!M.equipo(t, id).activo) {
+        problemas.push(`${nombreEquipo(id)} (${d.sala}) ya no está disponible: pulsa «Volver a sortear».`);
+      }
+    }
+    for (const id of [...d.jueces, ...d.trainees]) {
+      if (!M.juez(t, id).disponible) {
+        problemas.push(`${nombreJuez(id)} (${d.sala}) no está disponible: arrástralo a «Jueces sin sala» o vuelve a repartir jueces.`);
+      }
+    }
+  }
+  return problemas;
+}
+
 function recalcularAvisos(extra = []) {
   const r = borrador.ronda;
   M.recalcularMarcas(t, r);
@@ -673,22 +697,64 @@ function sortear() {
   render();
 }
 
-function sortearEliminatoria(fase) {
+function sortearEliminatoria(fase, desempate = null, nota = null) {
   seleccion = null;
-  const metodo = document.getElementById("metodo-eliminatoria")?.value ?? borrador?.metodo ?? "rotacion";
+  const metodo = desempate ? empate.metodo
+    : document.getElementById("metodo-eliminatoria")?.value ?? borrador?.metodo ?? "rotacion";
   try {
-    const ronda = fase === "semifinales" ? M.generarSemifinales(t, { metodo }) : M.generarFinal(t, { metodo });
-    const retirados = fase === "semifinales" ? M.clasificados(t, 8).retirados : M.finalistas(t).retirados;
+    const ronda = fase === "semifinales"
+      ? M.generarSemifinales(t, { metodo, desempate })
+      : M.generarFinal(t, { metodo, desempate });
+    const cuantos = fase === "semifinales" ? 8 : 4;
+    const hayFaseAnterior = fase === "final" && t.rondas.some((r) => r.fase === "semifinales");
+    const retirados = hayFaseAnterior ? [] : M.clasificados(t, cuantos, { desempate }).retirados;
     const destino = fase === "semifinales" ? "a las semifinales" : "a la final";
-    const extra = retirados.map((id) => `${nombreEquipo(id)} no va ${destino} porque no está activo: entra el siguiente.`);
+    const extra = retirados.map((id) => `${nombreEquipo(id)} no va ${destino} porque no está disponible: entra el siguiente.`);
+    if (nota) extra.unshift(nota);
     try { extra.push(...M.asignarJueces(t, ronda).filter((a) => a.includes("se queda sin sala"))); } catch (e) { extra.push(e.message); }
     borrador = { ronda, avisos: [], metodo };
+    empate = null;
     recalcularAvisos(extra);
     guardar();
   } catch (e) {
-    avisar("error", e.message);
+    if (e instanceof M.EmpateEnCorte) {
+      borrador = null;               // el borrador anterior ya no vale
+      empate = { fase, metodo, candidatos: e.candidatos, plazas: e.plazas, error: null };
+      guardar();
+    } else {
+      avisar("error", e.message);
+    }
   }
   render();
+}
+
+function panelEmpate() {
+  const estado = M.estadoEquipos(t);
+  const destino = empate.fase === "semifinales" ? "las semifinales" : "la final";
+  const plazas = empate.plazas === 1 ? "queda 1 plaza" : `quedan ${empate.plazas} plazas`;
+  const tipo = empate.plazas === 1 ? "radio" : "checkbox";
+  return `
+    <section class="bloque desempate">
+      <h2>Empate en el corte</h2>
+      <p>Estos equipos tienen los mismos puntos y la misma suma de oradores, y ${plazas} para ${destino}.
+        Marca quién pasa:</p>
+      <form data-accion="resolver-empate">
+        <div class="lista-desempate">
+          ${empate.candidatos.map((id) => `
+            <label class="banco banco-ganador">
+              <input type="${tipo}" name="pasa" value="${id}">
+              <span class="equipo-nombre">${esc(nombreEquipo(id))}</span>
+              <span class="nivel">${estado[id].puntos} ${estado[id].puntos === 1 ? "punto" : "puntos"}, ${estado[id].suma_oradores} de puntos de orador</span>
+            </label>`).join("")}
+        </div>
+        ${empate.error ? `<p class="error" role="alert">${esc(empate.error)}</p>` : ""}
+        <div class="botones">
+          <button class="boton primario">Sortear con ${empate.plazas === 1 ? "este equipo" : "estos equipos"}</button>
+          <button type="button" class="boton" data-accion="empate-azar">Elegir al azar</button>
+          <button type="button" class="boton-texto" data-accion="empate-cancelar">Cancelar</button>
+        </div>
+      </form>
+    </section>`;
 }
 
 const ACCIONES = {
@@ -717,7 +783,7 @@ const ACCIONES = {
     avisar(errores.length ? "error" : "ok", `${n} equipos añadidos.${errores.length ? " " + errores.join(" ") : ""}`);
   },
   "borrar-equipo": ({ id }) => {
-    if (M.equipoHaDebatido(t, id)) return avisar("error", "Este equipo ya ha debatido: desmarca Activo para retirarlo.");
+    if (M.equipoHaDebatido(t, id)) return avisar("error", "Este equipo ya ha debatido: desmarca Disponible para que no entre en más sorteos.");
     if (!confirm(`¿Borrar ${nombreEquipo(id)}?`)) return;
     t.equipos = t.equipos.filter((e) => e.id !== id);
     for (const j of t.jueces) j.conflictos = j.conflictos.filter((c) => c !== id);
@@ -760,6 +826,21 @@ const ACCIONES = {
   // sorteo
   sortear,
   "sortear-semis": () => sortearEliminatoria("semifinales"),
+  "resolver-empate": (_, form) => {
+    const elegidos = [...form.querySelectorAll('input[name="pasa"]:checked')].map((x) => x.value);
+    if (elegidos.length !== empate.plazas) {
+      empate.error = empate.plazas === 1 ? "Marca un equipo." : `Marca ${empate.plazas} equipos.`;
+      return render();
+    }
+    const nombres = elegidos.map(nombreEquipo).join(", ");
+    sortearEliminatoria(empate.fase, elegidos, `Desempate elegido a mano: pasa${elegidos.length > 1 ? "n" : ""} ${nombres}.`);
+  },
+  "empate-azar": () => {
+    const elegidos = M.crearAzar().sample(empate.candidatos, empate.plazas);
+    const nombres = elegidos.map(nombreEquipo).join(", ");
+    sortearEliminatoria(empate.fase, elegidos, `Desempate al azar: pasa${elegidos.length > 1 ? "n" : ""} ${nombres}.`);
+  },
+  "empate-cancelar": () => { empate = null; render(); },
   "sortear-final": () => sortearEliminatoria("final"),
   "repartir-jueces": () => {
     seleccion = null;
@@ -815,6 +896,8 @@ const ACCIONES = {
     render();
   },
   confirmar: () => {
+    const bloqueos = problemasBorrador();
+    if (bloqueos.length) return avisar("error", bloqueos[0]);
     const sinJuez = borrador.ronda.debates.filter((d) => !d.jueces.length).map((d) => d.sala);
     if (sinJuez.length) return avisar("error", `Antes de confirmar, pon un juez en ${sinJuez.join(", ")}.`);
     const r = borrador.ronda;
@@ -918,6 +1001,7 @@ const ACCIONES = {
     if (!confirm("Se sustituirá el torneo actual por uno de ejemplo. ¿Seguro?")) return;
     t = torneoDeEjemplo();
     borrador = null;
+    empate = null;
     guardar();
     location.hash = "#equipos";
     render();
@@ -927,6 +1011,7 @@ const ACCIONES = {
     if (!confirm("Se borrará todo el torneo de este navegador. ¿Seguro?")) return;
     t = M.nuevoTorneo();
     borrador = null;
+    empate = null;
     guardar();
     location.hash = "#torneo";
     render();
@@ -977,6 +1062,7 @@ async function cambiarCampo(el) {
       if (!confirm(`Se sustituirá el torneo actual por «${datos.nombre}». ¿Seguro?`)) return;
       t = M.normalizar(datos);
       borrador = null;
+      empate = null;
       guardar();
       render();
       avisar("ok", `Copia de «${t.nombre}» abierta.`);

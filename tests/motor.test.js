@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import {
   POSICIONES, ResultadoInvalido, asignar, asignarJueces, avisosSorteo, crearAzar, saltos, tramos,
-  clasificados, equipo, estadoEquipos, finalistas, generarFinal, generarSemifinales, generarSorteo, juez, normalizar,
+  EmpateEnCorte, clasificados, equipo, estadoEquipos, finalistas, generarFinal, generarSemifinales, generarSorteo, juez, normalizar,
   nuevoEquipo, nuevoJuez, registrarClasificados,
   nuevoTorneo, registrarGanador, registrarResultado, tabEquipos, vistaPublica,
 } from "../docs/js/motor/index.js";
@@ -310,7 +310,7 @@ test("final: los equipos retirados (no activos) no entran; entra el siguiente", 
   const t = torneoAleatorio(8, 4, azar);
   jugar(t, 1, azar);
   for (const e of t.equipos.slice(0, 5)) e.activo = false;
-  assert.throws(() => generarFinal(t), /4 equipos activos/);
+  assert.throws(() => generarFinal(t), /4 equipos disponibles/);
 });
 
 test("semifinales: cruce de Tabbycat (1-4-5-8 y 2-3-6-7) entre activos, y final con los que pasan", () => {
@@ -356,6 +356,36 @@ test("semifinales: cruce de Tabbycat (1-4-5-8 y 2-3-6-7) entre activos, y final 
     const vs = v.rondas.find((r) => r.ronda === "Semifinales");
     assert.ok(vs && vs.debates.every((d) => d.pasan.length === 2));
   }
+});
+
+test("empate en el corte: se pide elegir y se respeta lo elegido", () => {
+  // 6 equipos con resultados a mano: dos empatados exactos en el 4º puesto
+  const t = nuevoTorneo("empate");
+  for (let k = 0; k < 8; k++) t.equipos.push(nuevoEquipo(`e${k}`, `E${k}`, ["a", "b"]));
+  for (let k = 0; k < 4; k++) t.jueces.push(nuevoJuez(`j${k}`, `J${k}`, 3));
+  const ronda = generarSorteo(t, { semilla: 1 });
+  t.rondas.push(ronda);
+  // sala 1: puestos 1..4 con sumas 160, 150, 140, 130; sala 2: igual
+  for (const d of ronda.debates) {
+    registrarResultado(t, d, { OG: 1, OO: 2, CG: 3, CO: 4 },
+      { OG: [80, 80], OO: [75, 75], CG: [70, 70], CO: [65, 65] });
+  }
+  // los dos 2º (2 pts, 150) empatan en el corte del puesto 4: 1º,1º,2º,2º -> no hay empate en 4
+  // forzamos el empate en el 3er puesto pidiendo 3 clasificados
+  let err;
+  try { clasificados(t, 3); } catch (e) { err = e; }
+  assert.ok(err instanceof EmpateEnCorte);
+  assert.equal(err.plazas, 1);
+  assert.equal(err.candidatos.length, 2);
+  const elegido = err.candidatos[1];
+  const res = clasificados(t, 3, { desempate: [elegido] });
+  assert.equal(res.ids.length, 3);
+  assert.ok(res.ids.includes(elegido) && !res.ids.includes(err.candidatos[0]));
+  // elegir de más o de menos vuelve a pedir el desempate
+  assert.throws(() => clasificados(t, 3, { desempate: err.candidatos }), EmpateEnCorte);
+  // un no disponible no cuenta: si el otro empatado no está, ya no hay empate
+  equipo(t, err.candidatos[0]).activo = false;
+  assert.ok(clasificados(t, 3).ids.includes(elegido));
 });
 
 test("visibilidad: el público solo ve lo publicado", () => {

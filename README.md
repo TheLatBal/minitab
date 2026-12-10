@@ -102,13 +102,15 @@ La regla de 1.4 es la que impide que lo usen en `main`.
    decides qué ve el público: los puntos de orador de cada debate y las clasificaciones.
 3. **Equipos**: añádelos uno a uno o pega una lista (`Equipo; Orador 1; Orador 2; Club`).
    Tienen que ser múltiplo de 4. Si no lo son, añade un equipo comodín: debate, pero no sale
-   en las clasificaciones.
+   en las clasificaciones. Si un equipo ya no está (se va, no viene a la final...), desmarca
+   **Disponible**: no entra en ningún sorteo, tampoco semifinales ni final, pero sigue en la
+   clasificación.
 4. **Jueces**: nombre y nivel de 0 a 5. Los de más nivel presiden y van a las salas con más
    puntos. Marca los trainees y los equipos que cada juez no puede juzgar.
 
 ### En cada ronda
 
-1. **Jueces**: desmarca **Disponible** a quien no esté.
+1. **Equipos** y **Jueces**: desmarca **Disponible** a quien no esté.
 2. **Rondas → Sortear la ronda N**. El sorteo hace power pairing y evita que nadie repita
    posición. Si las dos cosas no caben a la vez, el desplegable decide hasta dónde se puede
    tocar el power pairing:
@@ -147,9 +149,11 @@ En **Torneo → Eliminatorias** eliges qué pasa después de las rondas clasific
   la final la juegan esos cuatro.
 
 Con todos los resultados metidos, **Rondas → Sortear las semifinales** (o **Sortear la final**).
-Solo cuentan los **equipos activos**: si uno de los primeros se ha retirado (Activo desmarcado),
-entra el siguiente y el borrador te avisa. Si hay empate en el corte (mismos puntos y misma suma
-de oradores), se para y lo decides tú. Las posiciones pueden salir por rotación (cada equipo a la
+Solo cuentan los **equipos disponibles**: si uno de los primeros no lo está (Disponible
+desmarcado), entra el siguiente y el borrador te avisa. Si hay empate en el corte (mismos puntos y
+misma suma de oradores), te salen los equipos empatados para que marques quién pasa, o pulses
+**Elegir al azar**. Si después de sortear desmarcas a alguien del borrador, el borrador te avisa y
+no te deja confirmarlo hasta que vuelvas a sortear. Las posiciones pueden salir por rotación (cada equipo a la
 que menos ha hecho, si se puede) o al azar. Las eliminatorias no cuentan para las clasificaciones.
 
 ---

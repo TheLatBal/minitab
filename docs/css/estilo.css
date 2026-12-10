@@ -599,6 +599,29 @@ input.numero { width: 5.5rem; }
 
 /* --- Rondas en el panel ---------------------------------------------------------------- */
 
+/* Empate en el corte de las eliminatorias: elegir quién pasa */
+.desempate {
+  padding: 1rem;
+  border: 2px solid var(--resalte);
+  border-radius: var(--radio);
+  background: var(--superficie);
+}
+.lista-desempate {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+}
+.lista-desempate .banco-ganador { flex-wrap: wrap; }
+.lista-desempate .nivel { flex-basis: 100%; padding-left: 1.6rem; }
+
+/* Lo que impide confirmar un borrador (equipos o jueces no disponibles) */
+.avisos.bloqueos {
+  background: var(--error-claro);
+  color: var(--error);
+  font-weight: 500;
+}
+
 .acciones-sorteo {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
