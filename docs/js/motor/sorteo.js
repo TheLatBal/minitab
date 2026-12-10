@@ -1,16 +1,19 @@
 // Sorteo BP con power pairing y rotación de posiciones.
 //
-// Copia del BPHungarianDrawGenerator de Tabbycat
-// (tabbycat/draw/generator/bphungarian.py) con sus opciones por defecto:
-//   - los que suben pueden caer en cualquier sala del grupo de arriba
+// Basado en el BPHungarianDrawGenerator de Tabbycat
+// (tabbycat/draw/generator/bphungarian.py):
 //   - coste de posición: entropía de Rényi con α = 1 (Shannon), exponente 4
 //   - algoritmo húngaro con filas y columnas barajadas antes
-// Y una opción propia, noRepetir, para que nadie repita posición.
+// Con dos cambios propios:
+//   - Quién sube de grupo: solo los equipos que van justo detrás en la clasificación.
+//     (Tabbycat, por defecto, deja que el que sube caiga en cualquier sala del grupo.)
+//   - noRepetir: que nadie repita posición, moviendo de sala como mucho a `maxSaltos`
+//     puestos de donde le toca a cada equipo.
 //
 // Idea: matriz de costes con equipos en filas y asientos (sala x posición) en
-// columnas. Un equipo solo puede sentarse en salas de su grupo de puntos; dentro
-// de eso, cuesta más una posición cuanto más la ha repetido. El húngaro elige el
-// reparto de coste total mínimo.
+// columnas. Un equipo solo puede sentarse en las salas que le tocan por clasificación;
+// dentro de eso, cuesta más una posición cuanto más la ha repetido. El húngaro elige
+// el reparto de coste total mínimo.
 
 import { crearAzar } from "./azar.js";
 import { estadoEquipos, tabEquipos } from "./clasificacion.js";
@@ -19,42 +22,42 @@ import { POSICIONES, equipo as buscarEquipo, nuevaRonda, nuevoDebate } from "./m
 
 const PROHIBIDO = 1e12;     // en vez de infinito: así el húngaro siempre tiene solución
 const PENAL_REPETIR = 1e6;  // con noRepetir: repetir posición es lo último que se acepta...
-const PENAL_MOVER = 1e3;    // ...y antes se cambia a algún equipo de sala (por punto de distancia)
+const PENAL_MOVER = 1e3;    // ...y antes se mueve a algún equipo (por salto², ver saltos())
 
-// --- 1. Qué grupos de puntos caben en cada sala --------------------------------------
+// --- 1. Qué sala le toca a cada equipo ------------------------------------------------
 
 /**
- * Devuelve [nivel, Set(puntos permitidos)] por sala, de la más alta a la más baja.
- * Si un grupo no llena salas de 4, se completa con equipos del grupo de abajo: esas
- * salas admiten los dos valores de puntos y el húngaro decide QUIÉN sube.
+ * Ordena los puntos de mayor a menor y corta en salas de 4: la sala s ocupa los
+ * puestos 4s..4s+3. Los empatados comparten tramo de puestos, así que cualquiera de
+ * ellos puede ir a cualquier sala que toque ese tramo (el húngaro decide QUIÉN sube).
+ * Devuelve { desde, hasta } (puntos -> primer y último puesto) y el nivel de cada sala
+ * (los puntos del primer equipo de su tramo).
  */
-export function definirSalas(puntos) {
-  const cuantos = new Map();
-  for (const p of puntos) cuantos.set(p, (cuantos.get(p) ?? 0) + 1);
-  const salas = [];
-  let permitidos = new Set();
-  let n = 0;
-  let nivel = null;
-  let faltan = 0;
-  for (const p of [...cuantos.keys()].sort((a, b) => b - a)) {
-    if (faltan < cuantos.get(p)) {          // este grupo basta para completar el de arriba
-      if (faltan) {
-        permitidos.add(p);
-        cuantos.set(p, cuantos.get(p) - faltan);
-        n += faltan;
-      }
-      for (let k = 0; k < n / 4; k++) salas.push([nivel, permitidos]);
-      n = 0; permitidos = new Set(); nivel = null;
-    }
-    if (cuantos.get(p) > 0) {               // el resto del grupo abre (o se suma a) uno nuevo
-      permitidos.add(p);
-      if (nivel === null) nivel = p;
-    }
-    n += cuantos.get(p);
-    faltan = (4 - (n % 4)) % 4;
-  }
-  for (let k = 0; k < n / 4; k++) salas.push([nivel, permitidos]);
-  return salas;
+export function tramos(puntos) {
+  const orden = [...puntos].sort((a, b) => b - a);
+  const desde = new Map();
+  const hasta = new Map();
+  orden.forEach((p, i) => {
+    if (!desde.has(p)) desde.set(p, i);
+    hasta.set(p, i);
+  });
+  const niveles = [];
+  for (let s = 0; s < orden.length / 4; s++) niveles.push(orden[4 * s]);
+  return { desde, hasta, niveles };
+}
+
+/**
+ * A cuántos equipos se salta uno con `p` puntos si se sienta en la sala s:
+ *   0 si la sala le toca por clasificación;
+ *   > 0 si sube por delante de equipos con más puntos, o baja por detrás de equipos
+ *   con menos. Es la distancia en puestos entre su tramo y la sala.
+ */
+export function saltos(tr, p, s) {
+  const primero = 4 * s;
+  const ultimo = 4 * s + 3;
+  if (tr.desde.get(p) > ultimo) return tr.desde.get(p) - ultimo;    // sube
+  if (tr.hasta.get(p) < primero) return primero - tr.hasta.get(p);  // baja
+  return 0;
 }
 
 // --- 2. Cuánto "duele" darle a un equipo una posición ------------------------------------
@@ -84,17 +87,22 @@ export const COSTES = {
  * Genera el BORRADOR de la siguiente ronda (no lo guarda: revísalo y confírmalo).
  *
  * opciones:
- *   noRepetir     (true)  prioridades: 1) nadie repite posición, 2) nadie sale de su
- *                         grupo (y si hace falta, lo mínimo), 3) la rotación de Tabbycat.
- *                         Si el power pairing estricto ya permite no repetir, sale igual.
- *   flexibilidad  (0)     sin noRepetir: coste por punto de distancia de sentar a un
- *                         equipo fuera de su grupo. 0 = power pairing estricto.
+ *   noRepetir     (true)  prioridades: 1) nadie repite posición, 2) nadie se mueve de la
+ *                         sala que le toca (y si hace falta, lo mínimo), 3) la rotación
+ *                         de Tabbycat. Si el power pairing estricto ya permite no repetir,
+ *                         sale igual que sin esta opción.
+ *   maxSaltos     (1)     con noRepetir: a cuántos equipos se puede saltar como mucho uno
+ *                         que se mueve de sala. 0 = power pairing estricto (si no hay más
+ *                         remedio, alguien repite); 1 = solo intercambios entre dos equipos
+ *                         seguidos en la clasificación; Infinity = sin límite.
+ *   flexibilidad  (0)     sin noRepetir: coste por salto² de mover a un equipo de sala
+ *                         (también respeta maxSaltos). 0 = power pairing estricto.
  *   coste ("renyi"), exponente (4), penalSubida (0): como en Tabbycat.
  *   semilla               para repetir exactamente el mismo sorteo.
  */
 export function generarSorteo(t, opciones = {}) {
   const {
-    noRepetir = true, flexibilidad = 0, coste = "renyi", exponente = 4,
+    noRepetir = true, maxSaltos = 1, flexibilidad = 0, coste = "renyi", exponente = 4,
     penalSubida = 0, semilla,
   } = opciones;
   const azar = crearAzar(semilla);
@@ -114,26 +122,27 @@ export function generarSorteo(t, opciones = {}) {
 
   // Para emparejar se usa TODO, también lo que el público aún no ve.
   const estado = estadoEquipos(t);
-  const salas = definirSalas(equipos.map((e) => estado[e.id].puntos));
+  const tr = tramos(equipos.map((e) => estado[e.id].puntos));
+  const nSalas = equipos.length / 4;
   const f = COSTES[coste];
   const flex = noRepetir && !flexibilidad ? PENAL_MOVER : flexibilidad;
+  const tope = flex > 0 ? maxSaltos : 0;
 
   const n = equipos.length;
   const C = equipos.map((e) => {
     const est = estado[e.id];
     const fila = new Array(n).fill(PROHIBIDO);
-    salas.forEach(([nivel, permitidos], s) => {
-      let extra;
-      if (permitidos.has(est.puntos)) extra = 0;
-      else if (flex > 0) extra = flex * Math.min(...[...permitidos].map((p) => Math.abs(est.puntos - p)));
-      else return;                                     // se queda en PROHIBIDO
-      if (est.puntos < nivel) extra += est.subidas * penalSubida;
+    for (let s = 0; s < nSalas; s++) {
+      const salto = saltos(tr, est.puntos, s);
+      if (salto > tope) continue;                       // se queda en PROHIBIDO
+      let extra = flex * salto * salto;
+      if (est.puntos < tr.niveles[s]) extra += est.subidas * penalSubida;
       for (let k = 0; k < 4; k++) {
         let c = f(k, est.posiciones) ** exponente + extra;
         if (noRepetir && est.posiciones[k] > Math.min(...est.posiciones)) c += PENAL_REPETIR;
         fila[4 * s + k] = c;
       }
-    });
+    }
     return fila;
   });
 
@@ -142,15 +151,15 @@ export function generarSorteo(t, opciones = {}) {
   const columnas = azar.shuffle([...Array(n).keys()]);
   const barajada = filas.map((i) => columnas.map((j) => C[i][j]));
 
-  const asientos = salas.map(() => [null, null, null, null]);
+  const asientos = tr.niveles.map(() => [null, null, null, null]);
   for (const [i, j] of asignar(barajada)) {
     const asiento = columnas[j];
     asientos[Math.floor(asiento / 4)][asiento % 4] = equipos[filas[i]];
   }
 
   // Nombres de sala al azar: que "Aula 1" no sea siempre la de los primeros.
-  const nombres = azar.sample(t.salas, salas.length);
-  const debates = salas.map(([nivel], s) => nuevoDebate(
+  const nombres = azar.sample(t.salas, nSalas);
+  const debates = tr.niveles.map((nivel, s) => nuevoDebate(
     nombres[s],
     Object.fromEntries(POSICIONES.map((pos, k) => [pos, asientos[s][k].id])),
     nivel,
@@ -160,38 +169,44 @@ export function generarSorteo(t, opciones = {}) {
   return ronda;
 }
 
-/** Recalcula quién sube y quién está fuera de su grupo (p. ej. tras cambios a mano). */
+/** Recalcula quién sube y quién se ha movido de su sala (p. ej. tras cambios a mano). */
 export function recalcularMarcas(t, ronda) {
   if (ronda.eliminatoria) return;
   const estado = estadoEquipos(t);
   const ids = ronda.debates.flatMap((d) => Object.values(d.equipos));
-  const salas = definirSalas(ids.map((id) => estado[id].puntos));
-  // ronda.debates está en orden de grupo (de arriba abajo), igual que salas
+  const tr = tramos(ids.map((id) => estado[id].puntos));
+  // ronda.debates está en orden de clasificación (la sala más alta primero)
   ronda.debates.forEach((d, s) => {
-    const permitidos = salas[s][1];
-    const puntos = Object.values(d.equipos).map((id) => estado[id].puntos);
-    const max = Math.max(...puntos);
-    d.nivel = salas[s][0];
-    d.subidos = Object.values(d.equipos).filter((id) => estado[id].puntos < max);
-    d.fuera_de_grupo = Object.values(d.equipos).filter((id) => !permitidos.has(estado[id].puntos));
+    const equipos = Object.values(d.equipos);
+    const max = Math.max(...equipos.map((id) => estado[id].puntos));
+    d.nivel = tr.niveles[s];
+    d.subidos = equipos.filter((id) => estado[id].puntos < max);
+    d.fuera_de_grupo = equipos.filter((id) => saltos(tr, estado[id].puntos, s) > 0);
   });
 }
 
 /** Lo que conviene mirar antes de confirmar un borrador. */
 export function avisosSorteo(t, ronda) {
   const estado = estadoEquipos(t);
+  const tr = ronda.eliminatoria ? null
+    : tramos(ronda.debates.flatMap((d) => Object.values(d.equipos)).map((id) => estado[id].puntos));
   const avisos = [];
-  for (const d of ronda.debates) {
+  ronda.debates.forEach((d, s) => {
     POSICIONES.forEach((pos, k) => {
       const id = d.equipos[pos];
       const est = estado[id];
       const nombre = buscarEquipo(t, id).nombre;
       if (est.posiciones[k] > Math.min(...est.posiciones)) avisos.push(`${d.sala}: ${nombre} repite ${pos}.`);
-      if (d.fuera_de_grupo.includes(id)) {
-        avisos.push(`${d.sala}: ${nombre} (${est.puntos} pts) juega fuera de su grupo (sala de ${d.nivel} pts).`);
+      const salto = tr ? saltos(tr, est.puntos, s) : 0;
+      if (salto > 0) {
+        const sube = tr.desde.get(est.puntos) > 4 * s + 3;
+        const quien = salto === 1 ? "a 1 equipo" : `a ${salto} equipos`;
+        avisos.push(sube
+          ? `${d.sala}: ${nombre} (${est.puntos} pts) sube a esta sala saltándose ${quien} con más puntos.`
+          : `${d.sala}: ${nombre} (${est.puntos} pts) baja a esta sala; se le cuela${salto === 1 ? "" : "n"} ${quien.replace("a ", "")} con menos puntos.`);
       }
     });
-  }
+  });
   return avisos;
 }
 

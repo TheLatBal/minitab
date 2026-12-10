@@ -10,7 +10,7 @@
   /* Colores de DebatUPV (sacados de su Instagram, @debat_upv) ---------------------
      Verde oscuro #0B4D43 y rosa #E5738A, con sus pasteles: rosa claro #FEBEBF,
      melocotón #FDCE96, salvia #CBE6BB y arena #D8C59D.                              */
-  --marca: #0b4d43;            /* cabecera, botón principal, bancos de gobierno */
+  --marca: #0b4d43;            /* cabecera y botón principal */
   --marca-oscuro: #083a33;     /* botón principal al pasar el ratón */
   --rosa: #e5738a;
   --sobre-marca: #ffffff;      /* texto sobre la cabecera */
@@ -23,13 +23,11 @@
   --tinta-suave: #50625d;      /* textos de ayuda, etiquetas */
   --linea: #cbd8d2;            /* bordes y separadores */
 
-  /* Los bancos: gobierno (OG, CG) en verde y oposición (OO, CO) en rosa */
-  --gobierno: var(--marca);
-  --gobierno-texto: var(--marca);
-  --gobierno-claro: #e3f0da;        /* salvia suave */
-  --oposicion: var(--rosa);         /* bordes y leyenda */
-  --oposicion-texto: #a8324d;       /* letras OO / CO: más oscuro para que se lea bien */
-  --oposicion-claro: #fde3e4;       /* rosa claro suave */
+  /* Los bancos (OG, OO, CG, CO): sin colores de gobierno ni de oposición.
+     Si algún día los quieres distinguir, dales color en .banco.gobierno y .banco.oposicion. */
+  --banco-fondo: #f2f5f1;
+  --banco-borde: #b9c8c1;
+  --banco-letra: var(--marca);      /* las letras OG, OO, CG, CO */
 
   /* Detalles: selección, arrastre, foco del teclado, primer puesto (melocotón) */
   --resalte: #c27718;
@@ -215,7 +213,7 @@ input, select, textarea {
   min-width: 0;
 }
 input:focus, select:focus, textarea:focus { border-color: var(--tinta-suave); }
-input[type="checkbox"], input[type="radio"] { accent-color: var(--gobierno); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--marca); }
 textarea { width: 100%; max-width: 40rem; resize: vertical; }
 input.numero { width: 5.5rem; }
 
@@ -239,7 +237,7 @@ input.numero { width: 5.5rem; }
   color: var(--tinta);
   font-size: var(--t-normal);
 }
-.casilla input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--gobierno); }
+.casilla input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--marca); }
 
 .corto input { width: 8rem; }
 
@@ -442,11 +440,10 @@ input.numero { width: 5.5rem; }
   align-items: flex-start;
   padding: 0.5rem 0.6rem;
   border-radius: var(--radio-pequeno);
-  border-left: 4px solid;
+  border: 1px solid var(--banco-borde);
+  background: var(--banco-fondo);
   min-height: 3.2rem;
 }
-.banco.gobierno { background: var(--gobierno-claro); border-left-color: var(--gobierno); }
-.banco.oposicion { background: var(--oposicion-claro); border-left-color: var(--oposicion); }
 
 .banco-pos {
   font-family: var(--letra-titulos);
@@ -455,8 +452,7 @@ input.numero { width: 5.5rem; }
   line-height: 1.6;
   min-width: 1.6rem;
 }
-.gobierno .banco-pos { color: var(--gobierno-texto); }
-.oposicion .banco-pos { color: var(--oposicion-texto); }
+.banco-pos { color: var(--banco-letra); }
 
 .banco-contenido {
   display: flex;
@@ -649,26 +645,74 @@ input.numero { width: 5.5rem; }
 
 .sala.con-resultado { border-color: var(--tinta-suave); }
 
-/* Formulario de resultado */
-.formulario-resultado { grid-column: 1 / -1; }
-.tabla.resultado th.banco-celda {
-  border-left: 4px solid;
-  font-family: var(--letra-titulos);
-  font-weight: 700;
-  white-space: nowrap;
+/* Formulario de resultado: la cámara en cuadrado (OG y OO arriba, CG y CO abajo) */
+.formulario-resultado {
+  grid-column: 1 / -1;
+  max-width: 48rem;
+  width: 100%;
 }
-.tabla.resultado th.banco-celda span {
-  display: block;
-  font-weight: 600;
+.camara {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem 0.9rem;        /* el segundo valor es el pasillo */
+}
+.banco-resultado {
+  margin: 0;
+  display: grid;
+  gap: 0.45rem;
+  align-content: start;
+  padding: 0.6rem 0.7rem 0.7rem;
+}
+.banco-titulo {
+  float: left;               /* así la leyenda va dentro de la casilla, no sobre el borde */
+  width: 100%;
+  padding: 0;
+  margin-bottom: 0.1rem;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.orador-campo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem;
+  gap: 0.4rem;
+}
+.orador-campo select { min-width: 0; }
+.orador-campo input.numero { width: 100%; }
+.banco-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.puesto-campo {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--tinta-suave);
+}
+.suma-campo { color: var(--tinta-suave); font-size: 0.9rem; }
+.suma-campo strong {
   color: var(--tinta);
+  font-size: var(--t-medio);
+  font-variant-numeric: tabular-nums;
+  margin-left: 0.25rem;
 }
-.tabla.resultado th.gobierno { border-left-color: var(--gobierno); color: var(--gobierno-texto); background: var(--gobierno-claro); }
-.tabla.resultado th.oposicion { border-left-color: var(--oposicion); color: var(--oposicion-texto); background: var(--oposicion-claro); }
-.tabla.resultado td.orador { white-space: nowrap; }
-.tabla.resultado td.orador select { max-width: 10rem; }
-.tabla.resultado .suma { font-weight: 600; font-variant-numeric: tabular-nums; }
-.ganador { border: 0; padding: 0; display: grid; gap: 0.5rem; }
-.ganador legend { font-weight: 600; margin-bottom: 0.5rem; }
+
+/* Final: se elige el ganador pulsando su banco */
+.pregunta { font-weight: 600; margin-bottom: 0.25rem; }
+.banco-ganador {
+  cursor: pointer;
+  align-items: center;
+  color: var(--tinta);
+  font-size: var(--t-normal);
+}
+.banco-ganador input { accent-color: var(--marca); width: 1.1rem; height: 1.1rem; margin: 0; }
+.banco-ganador:has(input:checked) {
+  outline: 3px solid var(--resalte);
+  background: var(--resalte-claro);
+}
 
 /* --- Pantalla pública -------------------------------------------------------------------- */
 
@@ -686,17 +730,7 @@ input.numero { width: 5.5rem; }
   color: var(--sobre-marca-suave);
   font-size: 0.9rem;
 }
-.leyenda-gobierno::before, .leyenda-oposicion::before {
-  content: "";
-  display: inline-block;
-  width: 0.8em;
-  height: 0.8em;
-  margin-right: 0.35em;
-  border-radius: 2px;
-  vertical-align: -0.05em;
-}
-.leyenda-gobierno::before { background: #cbe6bb; }
-.leyenda-oposicion::before { background: var(--oposicion); }
+
 
 .ronda-actual h2 { font-size: var(--t-enorme); }
 
@@ -715,6 +749,7 @@ html:has(body.proyector) { font-size: 135%; }
 /* --- Pantallas estrechas (móvil) ----------------------------------------------------------- */
 
 @media (max-width: 40rem) {
+  .orador-campo { grid-template-columns: 1fr; }
   .cabecera h1 { font-size: var(--t-grande); flex-basis: 100%; }
   .formulario-linea { flex-direction: column; align-items: stretch; }
   .bancos { gap: 0.3rem 0.4rem; }

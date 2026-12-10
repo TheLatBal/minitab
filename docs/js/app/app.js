@@ -17,7 +17,7 @@ let editando = null;                  // "numeroRonda:indiceDebate" del resultad
 let intento = null;                   // valores del último intento fallido de guardar resultado
 let errorResultado = null;
 let verComoPublico = false;
-let noRepetir = true;
+let maxSaltos = 1;                    // a cuántos equipos se puede saltar quien cambia de sala
 let mensaje = null;
 let temporizadorMensaje = null;
 
@@ -261,10 +261,14 @@ function panelSorteo() {
     <p class="resumen">${esc(resumenTorneo())}</p>
     <div class="acciones-sorteo">
       <div class="accion">
-        <label class="casilla"><input type="checkbox" data-campo="ui:noRepetir" ${checked(noRepetir)}>
-          Que nadie repita posición</label>
-        <p class="ayuda">Mantiene el power pairing siempre que se pueda. Si no hay otra forma, cambia de sala
-          al mínimo de equipos y te avisa.</p>
+        <label>Si para que nadie repita posición hay que mover a alguien de sala…
+          <select data-campo="ui:maxSaltos">
+            <option value="0" ${maxSaltos === 0 ? "selected" : ""}>No mover a nadie: antes, que alguien repita</option>
+            <option value="1" ${maxSaltos === 1 ? "selected" : ""}>Solo intercambiar dos equipos seguidos en la clasificación</option>
+            <option value="2" ${maxSaltos === 2 ? "selected" : ""}>Dejar que uno se salte hasta a dos equipos</option>
+          </select>
+        </label>
+        <p class="ayuda">Solo se mueve a alguien si no hay otra forma de que nadie repita, y el borrador te dice a quién.</p>
         <button type="button" class="boton primario" data-accion="sortear">Sortear la ronda ${n}</button>
       </div>
       ${t.rondas.length ? `
@@ -347,7 +351,7 @@ function vistaBorrador() {
       <h2>${r.eliminatoria ? "Borrador de la final" : `Borrador de la ronda ${r.numero}`}</h2>
       ${borrador.avisos.length
         ? `<ul class="avisos">${borrador.avisos.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
-        : `<p class="sin-avisos">Nadie repite posición, nadie sale de su grupo y no hay conflictos.</p>`}
+        : `<p class="sin-avisos">Nadie repite posición, nadie se mueve de la sala que le toca y no hay conflictos.</p>`}
       <p class="ayuda">Para cambiar algo a mano, <strong>arrastra</strong>: un juez a otra sala, encima de otro juez para
         intercambiarlos, a «Preside» para que presida o a «Jueces sin sala» para quitarlo. Los equipos se intercambian
         arrastrando uno encima de otro. También funciona pulsando uno y luego el otro.</p>
@@ -414,38 +418,41 @@ function vistaRonda(r) {
 
 function formularioResultado(r, d, i) {
   const previo = intento ?? d.resultado;
-  const filas = POSICIONES.map((pos) => {
+  // Un banco por casilla, colocados como en la cámara: OG y OO arriba, CG y CO abajo.
+  const banco = (pos) => {
     const eq = M.equipo(t, d.equipos[pos]);
     const puesto = previo?.puestos?.[pos] ?? "";
-    const selOrador = (k) => {
+    const orador = (k) => {
       const elegido = previo?.oradores?.[pos]?.[k] ?? eq.oradores[k]?.id;
-      return `<select name="orador-${pos}-${k}" aria-label="${k ? "Segundo" : "Primer"} orador de ${esc(eq.nombre)}">
-        ${eq.oradores.map((o) => `<option value="${o.id}" ${o.id === elegido ? "selected" : ""}>${esc(o.nombre)}</option>`).join("")}
-      </select>`;
+      return `
+        <div class="orador-campo">
+          <select name="orador-${pos}-${k}" aria-label="${k ? "Segundo" : "Primer"} orador de ${esc(eq.nombre)}">
+            ${eq.oradores.map((o) => `<option value="${o.id}" ${o.id === elegido ? "selected" : ""}>${esc(o.nombre)}</option>`).join("")}
+          </select>
+          <input type="number" name="punt-${pos}-${k}" class="numero" step="0.5" inputmode="decimal"
+            min="${t.punt_min}" max="${t.punt_max}" value="${previo?.puntuaciones?.[pos]?.[k] ?? ""}" required
+            aria-label="Puntuación del ${k ? "segundo" : "primer"} orador de ${esc(eq.nombre)}">
+        </div>`;
     };
-    const nota = (k) => `<input type="number" name="punt-${pos}-${k}" class="numero" step="0.5" inputmode="decimal"
-      min="${t.punt_min}" max="${t.punt_max}" value="${previo?.puntuaciones?.[pos]?.[k] ?? ""}" required
-      aria-label="Puntuación del ${k ? "segundo" : "primer"} orador de ${esc(eq.nombre)}">`;
     return `
-      <tr>
-        <th class="banco-celda ${pos === "OG" || pos === "CG" ? "gobierno" : "oposicion"}">${pos}<span>${esc(eq.nombre)}</span></th>
-        <td><select name="puesto-${pos}" aria-label="Puesto de ${esc(eq.nombre)}">
-          <option value="">-</option>${[1, 2, 3, 4].map((p) => `<option value="${p}" ${Number(puesto) === p ? "selected" : ""}>${ordinal(p)}</option>`).join("")}
-        </select></td>
-        <td class="orador">${selOrador(0)} ${nota(0)}</td>
-        <td class="orador">${selOrador(1)} ${nota(1)}</td>
-        <td class="suma" data-suma="${pos}"></td>
-      </tr>`;
-  }).join("");
+      <fieldset class="banco banco-resultado">
+        <legend class="banco-titulo"><span class="banco-pos">${pos}</span> <span class="equipo-nombre">${esc(eq.nombre)}</span></legend>
+        ${orador(0)}
+        ${orador(1)}
+        <div class="banco-pie">
+          <label class="puesto-campo">Puesto
+            <select name="puesto-${pos}" aria-label="Puesto de ${esc(eq.nombre)}">
+              <option value="">-</option>${[1, 2, 3, 4].map((p) => `<option value="${p}" ${Number(puesto) === p ? "selected" : ""}>${ordinal(p)}</option>`).join("")}
+            </select>
+          </label>
+          <span class="suma-campo">Suma <strong data-suma="${pos}"></strong></span>
+        </div>
+      </fieldset>`;
+  };
   return `
     <form class="sala formulario-resultado" data-accion="guardar-resultado" data-numero="${r.numero}" data-d="${i}">
       <header class="sala-cabecera"><h3 class="sala-nombre">${esc(d.sala)}</h3><span class="sala-etiqueta">Resultado</span></header>
-      <div class="tabla-scroll">
-        <table class="tabla resultado">
-          <thead><tr><th>Banco</th><th>Puesto</th><th>Primer orador</th><th>Segundo orador</th><th>Suma</th></tr></thead>
-          <tbody>${filas}</tbody>
-        </table>
-      </div>
+      <div class="camara">${POSICIONES.map(banco).join("")}</div>
       <p class="ayuda">Si dejas los puestos vacíos, se rellenan solos según las sumas.</p>
       ${errorResultado ? `<p class="error" role="alert">${esc(errorResultado)}</p>` : ""}
       <div class="botones">
@@ -460,12 +467,14 @@ function formularioFinal(r, d, i) {
   return `
     <form class="sala formulario-resultado" data-accion="guardar-final" data-numero="${r.numero}" data-d="${i}">
       <header class="sala-cabecera"><h3 class="sala-nombre">${esc(d.sala)}</h3><span class="sala-etiqueta">Final</span></header>
-      <fieldset class="ganador">
-        <legend>¿Quién gana la final?</legend>
+      <p class="pregunta">¿Quién gana la final?</p>
+      <div class="camara">
         ${POSICIONES.map((pos) => `
-          <label class="casilla"><input type="radio" name="ganador" value="${pos}" ${pos === ganadora ? "checked" : ""} required>
-            ${pos}: ${esc(nombreEquipo(d.equipos[pos]))}</label>`).join("")}
-      </fieldset>
+          <label class="banco banco-ganador">
+            <input type="radio" name="ganador" value="${pos}" ${pos === ganadora ? "checked" : ""} required>
+            <span class="banco-pos">${pos}</span> <span class="equipo-nombre">${esc(nombreEquipo(d.equipos[pos]))}</span>
+          </label>`).join("")}
+      </div>
       ${errorResultado ? `<p class="error" role="alert">${esc(errorResultado)}</p>` : ""}
       <div class="botones">
         <button class="boton primario">Guardar ganador</button>
@@ -616,7 +625,7 @@ function moverJuez(id, destino) {
 function sortear() {
   seleccion = null;
   try {
-    const ronda = M.generarSorteo(t, { noRepetir });
+    const ronda = M.generarSorteo(t, { noRepetir: true, maxSaltos });
     let extra = [];
     try { extra = M.asignarJueces(t, ronda).filter((a) => a.includes("se queda sin sala")); } catch (e) { extra = [e.message]; }
     borrador = { ronda, avisos: [] };
@@ -881,7 +890,7 @@ async function cambiarCampo(el) {
   let repintar = false;
 
   if (ambito === "ui") {
-    if (campo === "noRepetir") noRepetir = valor;
+    if (campo === "maxSaltos") maxSaltos = Number(valor);
     if (campo === "verComoPublico") { verComoPublico = valor; repintar = true; }
   } else if (ambito === "torneo") {
     if (campo === "nombre") t.nombre = valor.trim() || "Torneo";

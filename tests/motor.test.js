@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  POSICIONES, ResultadoInvalido, asignar, asignarJueces, avisosSorteo, crearAzar, definirSalas,
+  POSICIONES, ResultadoInvalido, asignar, asignarJueces, avisosSorteo, crearAzar, saltos, tramos,
   equipo, estadoEquipos, generarFinal, generarSorteo, juez, normalizar, nuevoEquipo, nuevoJuez,
   nuevoTorneo, registrarGanador, registrarResultado, tabEquipos, vistaPublica,
 } from "../docs/js/motor/index.js";
@@ -78,12 +78,19 @@ test("el húngaro admite matrices rectangulares", () => {
 
 // --- sorteo ----------------------------------------------------------------------------
 
-test("definirSalas", () => {
-  const norm = (s) => s.map(([n, p]) => [n, [...p].sort((a, b) => b - a)]);
-  assert.deepEqual(norm(definirSalas(Array(8).fill(0))), [[0, [0]], [0, [0]]]);
-  // 3 con 6 pts: sube uno de los de 4, que puede ser cualquiera de ellos
-  assert.deepEqual(norm(definirSalas([6, 6, 6, 4, 4, 4, 4, 4])), [[6, [6, 4]], [4, [4]]]);
-  assert.deepEqual(norm(definirSalas([9, 7, 7, 0, 0, 0, 0, 0])), [[9, [9, 7, 0]], [0, [0]]]);
+test("tramos y saltos: cuántos equipos se salta quien cambia de sala", () => {
+  // El caso de Anotop: 5,5,4,3,3,2,1,1 en dos salas
+  const tr = tramos([5, 5, 4, 3, 3, 2, 1, 1]);
+  assert.deepEqual(tr.niveles, [5, 3]);
+  assert.equal(saltos(tr, 3, 0), 0);   // los de 3 caben en las dos salas (están en el corte)
+  assert.equal(saltos(tr, 3, 1), 0);
+  assert.equal(saltos(tr, 2, 0), 2);   // subir el de 2 se salta a los dos de 3
+  assert.equal(saltos(tr, 4, 1), 2);   // bajar el de 4 deja por encima a los dos de 3
+  assert.equal(saltos(tr, 5, 1), 3);
+  // sin empates en el corte, intercambiar los dos vecinos cuesta 1 salto a cada uno
+  const tr2 = tramos([9, 8, 7, 6, 5, 4, 3, 2]);
+  assert.equal(saltos(tr2, 5, 0), 1);
+  assert.equal(saltos(tr2, 6, 1), 1);
 });
 
 test("power pairing estricto: grupos respetados y cada equipo una vez", () => {
@@ -106,6 +113,9 @@ test("power pairing estricto: grupos respetados y cada equipo una vez", () => {
         const real = [...grupos.keys()].sort((a, b) => b - a).flatMap((nv) => grupos.get(nv).sort((a, b) => b - a));
         assert.deepEqual(real, pts);
         assert.ok(ronda.debates.every((d) => d.fuera_de_grupo.length === 0));
+        const tr = tramos(ids.map((id) => estado[id].puntos));
+        ronda.debates.forEach((d, s) => Object.values(d.equipos).forEach((id) =>
+          assert.equal(saltos(tr, estado[id].puntos, s), 0)));
         asignarJueces(t, ronda, { semilla: azar.random() });
         t.rondas.push(ronda);
         for (const d of ronda.debates) resultadoAleatorio(t, d, azar);
@@ -127,18 +137,44 @@ test("rotación de posiciones: mucho mejor que al azar", () => {
   assert.ok(malos / total < 0.3, `${malos / total}`);
 });
 
-test("noRepetir: 3 rondas sin repetir y sin mover a nadie si no hace falta", () => {
+test("noRepetir: nunca se salta a más equipos de los permitidos ni mueve a nadie sin necesidad", () => {
   const azar = crearAzar(4);
+  for (const maxSaltos of [0, 1, 2]) {
+    let torneos = 0, conRepeticion = 0;
+    for (const n of [8, 12, 16, 20]) {
+      for (let k = 0; k < 40; k++) {
+        const t = torneoAleatorio(n, (n / 4) * 2, azar, { trainees: 0, conflictos: false });
+        let repite_ = false;
+        for (let r = 0; r < 3; r++) {
+          const estado = estadoEquipos(t);
+          const estricto = generarSorteo(t, { noRepetir: false, semilla: azar.random() });
+          const ronda = generarSorteo(t, { maxSaltos, semilla: azar.random() });
+          const tr = tramos(ronda.debates.flatMap((d) => Object.values(d.equipos)).map((id) => estado[id].puntos));
+          ronda.debates.forEach((d, s) => Object.values(d.equipos).forEach((id) =>
+            assert.ok(saltos(tr, estado[id].puntos, s) <= maxSaltos, `salto > ${maxSaltos}`)));
+          if (!repite(avisosSorteo(t, estricto))) {
+            assert.ok(ronda.debates.every((d) => d.fuera_de_grupo.length === 0), "movimiento innecesario");
+          }
+          if (repite(avisosSorteo(t, ronda))) repite_ = true;
+          t.rondas.push(ronda);
+          for (const d of ronda.debates) resultadoAleatorio(t, d, azar);
+        }
+        torneos++;
+        if (repite_) conRepeticion++;
+      }
+    }
+    if (maxSaltos >= 1) assert.ok(conRepeticion / torneos < 0.1, `${maxSaltos}: ${conRepeticion}/${torneos}`);
+  }
+});
+
+test("noRepetir sin tope: 3 rondas sin repetir nunca", () => {
+  const azar = crearAzar(12);
   for (const n of [8, 12, 16, 20]) {
-    for (let k = 0; k < 80; k++) {
+    for (let k = 0; k < 40; k++) {
       const t = torneoAleatorio(n, (n / 4) * 2, azar, { trainees: 0, conflictos: false });
       for (let r = 0; r < 3; r++) {
-        const estricto = generarSorteo(t, { noRepetir: false, semilla: azar.random() });
-        const ronda = generarSorteo(t, { noRepetir: true, semilla: azar.random() });
+        const ronda = generarSorteo(t, { maxSaltos: Infinity, semilla: azar.random() });
         assert.ok(!repite(avisosSorteo(t, ronda)));
-        if (!repite(avisosSorteo(t, estricto))) {
-          assert.ok(ronda.debates.every((d) => d.fuera_de_grupo.length === 0), "movimiento innecesario");
-        }
         t.rondas.push(ronda);
         for (const d of ronda.debates) resultadoAleatorio(t, d, azar);
       }

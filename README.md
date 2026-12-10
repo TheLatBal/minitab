@@ -109,9 +109,15 @@ La regla de 1.4 es la que impide que lo usen en `main`.
 ### En cada ronda
 
 1. **Jueces**: desmarca **Disponible** a quien no esté.
-2. **Rondas → Sortear la ronda N**. Con *Que nadie repita posición* marcado, se mantiene el
-   power pairing siempre que se pueda. Si no hay otra forma de evitar una repetición, cambia de
-   sala al mínimo de equipos y te avisa.
+2. **Rondas → Sortear la ronda N**. El sorteo hace power pairing y evita que nadie repita
+   posición. Si las dos cosas no caben a la vez, el desplegable decide hasta dónde se puede
+   tocar el power pairing:
+   - *No mover a nadie*: power pairing estricto; si no hay más remedio, alguien repite.
+   - *Solo intercambiar dos equipos seguidos en la clasificación* (por defecto).
+   - *Dejar que uno se salte hasta a dos equipos*.
+
+   Nunca sube nadie por delante de equipos con más puntos más allá de ese límite, y el
+   borrador te dice a quién se ha movido.
 3. Revisa el **borrador**. Arriba salen los avisos (alguien fuera de su grupo, conflictos de
    jueces...). Para cambiar algo a mano, **arrastra** (con el ratón o con el dedo):
    - Un juez a otra sala, para moverlo allí.
@@ -124,8 +130,8 @@ La regla de 1.4 es la que impide que lo usen en `main`.
    También funciona sin arrastrar: pulsa uno y luego el otro.
 4. **Confirmar sorteo** y marca **Sorteo publicado**.
 5. Proyecta la pantalla pública (**Abrir pantalla pública**, botón **Modo proyector**).
-6. Cuando lleguen las papeletas, **Meter resultado** en cada sala: puntuaciones de orador
-   y, si quieres, los puestos. Si dejas los puestos vacíos, salen solos de las sumas. Si
+6. Cuando lleguen las papeletas, **Meter resultado** en cada sala. La sala sale en cuadrado,
+   como la cámara: en cada banco, las puntuaciones de sus dos oradores y, si quieres, el puesto. Si dejas los puestos vacíos, salen solos de las sumas. Si
    puestos y sumas no cuadran, la web no te deja guardar.
 7. Marca **Resultados publicados** si quieres que se vean. Si no los publicas, es una ronda
    silenciosa: cuentan para el sorteo, pero el público no los ve.
@@ -165,8 +171,8 @@ o al azar. Luego apuntas el ganador. La final no cuenta para las clasificaciones
 
 Todo el estilo está en [`docs/css/estilo.css`](docs/css/estilo.css). Al principio están las
 variables (colores de gobierno y oposición, fondo, letras, tamaños), y cada bloque lleva un
-comentario con lo que pinta. Los colores son los de DebatUPV: el verde #0B4D43 y el rosa #E5738A
-de su Instagram, con sus pasteles.
+comentario con lo que pinta. Los colores son los de DebatUPV (verde #0B4D43 de su Instagram, con
+el melocotón #FDCE96 para resaltar). Los bancos de gobierno y oposición van sin color.
 
 - **Desde GitHub**: abre el archivo, pulsa el lápiz, cambia y **Commit changes**.
 - **Para probarlo en tu ordenador antes de subirlo**: no basta con abrir `index.html` con doble
@@ -203,11 +209,13 @@ docs/                       la web (lo que publica GitHub Pages)
 tests/motor.test.js         pruebas sobre cientos de torneos aleatorios
 ```
 
-- **Sorteo**: el de Tabbycat para BP. Hay una matriz de costes con los equipos en las filas y
-  los asientos (sala × posición) en las columnas. Un equipo solo cabe en las salas de su grupo
-  de puntos, y una posición le cuesta más cuanto más la ha repetido (entropía de Rényi,
-  exponente 4). El algoritmo húngaro elige el reparto más barato. La opción *que nadie repita
-  posición* es nuestra: primero evita repetir, luego evita salir del grupo.
+- **Sorteo**: basado en el de Tabbycat para BP. Hay una matriz de costes con los equipos en las
+  filas y los asientos (sala × posición) en las columnas. Se ordena la clasificación y se corta
+  en salas de 4: cada equipo cabe en las salas que le tocan por puesto (los empatados pueden ir
+  en cualquiera de su tramo). Una posición cuesta más cuanto más la ha repetido (entropía de
+  Rényi, exponente 4) y el algoritmo húngaro elige el reparto más barato. Lo de *que nadie repita
+  posición* es nuestro: puede mover a un equipo de sala, pero como mucho saltándose al número de
+  equipos que elijas, y solo si no hay otra forma.
 - **Jueces**: el reparto por consenso de Tabbycat. Las salas con más puntos se llevan a los
   mejores jueces, se evitan los conflictos y se penaliza que un juez vuelva a ver a un equipo.
 - **Visibilidad**: las clasificaciones no se guardan, se calculan a partir de los resultados.
