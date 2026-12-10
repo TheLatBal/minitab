@@ -137,11 +137,20 @@ La regla de 1.4 es la que impide que lo usen en `main`.
    silenciosa: cuentan para el sorteo, pero el público no los ve.
 8. **Datos → Descargar copia**. Hazlo en cada ronda, por si acaso.
 
-### La final
+### Eliminatorias
 
-Con todos los resultados metidos, **Rondas → Sortear la final** coge a los 4 primeros. Las
-posiciones pueden salir por rotación (cada finalista a la posición que no ha hecho, si se puede)
-o al azar. Luego apuntas el ganador. La final no cuenta para las clasificaciones.
+En **Torneo → Eliminatorias** eliges qué pasa después de las rondas clasificatorias:
+
+- **Final con los 4 primeros** (por defecto).
+- **Semifinales con los 8 primeros, y final**. Las semis se cruzan como en Tabbycat: 1º, 4º, 5º
+  y 8º en una sala; 2º, 3º, 6º y 7º en la otra. En cada semi apuntas qué dos equipos pasan, y
+  la final la juegan esos cuatro.
+
+Con todos los resultados metidos, **Rondas → Sortear las semifinales** (o **Sortear la final**).
+Solo cuentan los **equipos activos**: si uno de los primeros se ha retirado (Activo desmarcado),
+entra el siguiente y el borrador te avisa. Si hay empate en el corte (mismos puntos y misma suma
+de oradores), se para y lo decides tú. Las posiciones pueden salir por rotación (cada equipo a la
+que menos ha hecho, si se puede) o al azar. Las eliminatorias no cuentan para las clasificaciones.
 
 ---
 

@@ -23,6 +23,7 @@ export function nuevoTorneo(nombre = "Torneo del club") {
     rondas: [],
     punt_min: 50,
     punt_max: 100,
+    eliminatorias: "final",   // "final": final con los 4 primeros; "semifinales": semis con los 8 primeros y final
     puntuaciones_oradores_publicas: false,
     tab_equipos_publico: false,
     tab_oradores_publico: false,
@@ -59,8 +60,13 @@ export function nuevoDebate(sala, equipos, nivel = 0) {
 }
 
 export function nuevaRonda(numero, debates, eliminatoria = false) {
-  return { numero, debates, sorteo_publicado: false, resultados_publicados: false, eliminatoria };
+  // fase: null en las clasificatorias; "semifinales" o "final" en las eliminatorias
+  return { numero, debates, sorteo_publicado: false, resultados_publicados: false, eliminatoria, fase: null };
 }
+
+/** Nombre de una ronda para enseñarlo: "Ronda 2", "Semifinales", "Final". */
+export const nombreRonda = (r) =>
+  r.fase === "semifinales" ? "Semifinales" : r.eliminatoria ? "Final" : `Ronda ${r.numero}`;
 
 /** Siguiente id libre con un prefijo: "e1", "e2"... */
 export function nuevoId(lista, prefijo) {
@@ -98,6 +104,7 @@ export function normalizar(t) {
   }));
   out.rondas = (t.rondas ?? []).map((r) => ({
     sorteo_publicado: false, resultados_publicados: false, eliminatoria: false, ...r,
+    fase: r.fase ?? (r.eliminatoria ? "final" : null),
     debates: r.debates.map((d) => ({
       nivel: 0, subidos: [], fuera_de_grupo: [], importancia: null,
       jueces: [], trainees: [], resultado: null, ...d,

@@ -6,7 +6,8 @@ import { test } from "node:test";
 
 import {
   POSICIONES, ResultadoInvalido, asignar, asignarJueces, avisosSorteo, crearAzar, saltos, tramos,
-  equipo, estadoEquipos, generarFinal, generarSorteo, juez, normalizar, nuevoEquipo, nuevoJuez,
+  clasificados, equipo, estadoEquipos, finalistas, generarFinal, generarSemifinales, generarSorteo, juez, normalizar,
+  nuevoEquipo, nuevoJuez, registrarClasificados,
   nuevoTorneo, registrarGanador, registrarResultado, tabEquipos, vistaPublica,
 } from "../docs/js/motor/index.js";
 
@@ -278,11 +279,82 @@ test("final: los cuatro primeros, no cuenta en la clasificación, ganador públi
     t.rondas.push(final);
     registrarGanador(t, final.debates[0], "OO");
     assert.deepEqual(tabEquipos(t), antes);
-    assert.throws(() => generarSorteo(t), /final/);
+    assert.throws(() => generarSorteo(t), /eliminatorias/);
     for (const r of t.rondas) r.sorteo_publicado = r.resultados_publicados = true;
     const v = vistaPublica(t);
     assert.equal(v.rondas.at(-1).ronda, "Final");
     assert.equal(v.rondas.at(-1).debates[0].ganador, equipo(t, final.debates[0].equipos.OO).nombre);
+  }
+});
+
+test("final: los equipos retirados (no activos) no entran; entra el siguiente", () => {
+  const azar = crearAzar(13);
+  let hechas = 0;
+  while (hechas < 40) {
+    const t = torneoAleatorio(12, 6, azar);
+    jugar(t, 3, azar);
+    const tab = tabEquipos(t);
+    // retiramos a dos de los cuatro primeros
+    const retirados = azar.sample(tab.slice(0, 4).map((f) => f.id), 2);
+    for (const id of retirados) equipo(t, id).activo = false;
+    let final;
+    try { final = generarFinal(t, { semilla: azar.random() }); } catch (e) { assert.match(e.message, /Empate/); continue; }
+    hechas++;
+    const dentro = new Set(Object.values(final.debates[0].equipos));
+    for (const id of retirados) assert.ok(!dentro.has(id), "un retirado ha entrado en la final");
+    const esperados = tab.filter((f) => !retirados.includes(f.id)).slice(0, 4).map((f) => f.id);
+    assert.deepEqual(dentro, new Set(esperados));
+    assert.deepEqual(new Set(finalistas(t).retirados), new Set(retirados));
+  }
+  // con menos de 4 activos, no hay final
+  const t = torneoAleatorio(8, 4, azar);
+  jugar(t, 1, azar);
+  for (const e of t.equipos.slice(0, 5)) e.activo = false;
+  assert.throws(() => generarFinal(t), /4 equipos activos/);
+});
+
+test("semifinales: cruce de Tabbycat (1-4-5-8 y 2-3-6-7) entre activos, y final con los que pasan", () => {
+  const azar = crearAzar(14);
+  let hechas = 0;
+  while (hechas < 40) {
+    const t = torneoAleatorio(16, 8, azar);
+    t.eliminatorias = "semifinales";
+    jugar(t, 3, azar);
+    // retiramos a uno de los 8 primeros: entra el 9º
+    const tab = tabEquipos(t);
+    const retirado = azar.choice(tab.slice(0, 8)).id;
+    equipo(t, retirado).activo = false;
+    assert.throws(() => generarFinal(t), /semifinales/);
+    let semis;
+    try { semis = generarSemifinales(t, { semilla: azar.random() }); } catch (e) { assert.match(e.message, /Empate/); continue; }
+    hechas++;
+    const sembrados = tab.filter((f) => f.id !== retirado).slice(0, 8).map((f) => f.id);
+    const sala = (d) => new Set(Object.values(d.equipos));
+    assert.deepEqual(sala(semis.debates[0]), new Set([0, 3, 4, 7].map((k) => sembrados[k])));
+    assert.deepEqual(sala(semis.debates[1]), new Set([1, 2, 5, 6].map((k) => sembrados[k])));
+    assert.deepEqual(clasificados(t, 8).retirados, [retirado]);
+    assert.equal(semis.fase, "semifinales");
+
+    asignarJueces(t, semis, { semilla: azar.random() });
+    t.rondas.push(semis);
+    assert.throws(() => registrarClasificados(t, semis.debates[0], ["OG"]), ResultadoInvalido);
+    assert.throws(() => registrarClasificados(t, semis.debates[0], ["OG", "OO", "CG"]), ResultadoInvalido);
+    const pasan = semis.debates.map((d) => {
+      const dos = azar.sample(POSICIONES, 2);
+      registrarClasificados(t, d, dos);
+      return dos.map((p) => d.equipos[p]);
+    }).flat();
+    assert.throws(() => generarSorteo(t), /eliminatorias/);
+    const final = generarFinal(t, { semilla: azar.random() });
+    assert.equal(final.fase, "final");
+    assert.deepEqual(new Set(Object.values(final.debates[0].equipos)), new Set(pasan));
+    assert.deepEqual(new Set(finalistas(t).ids), new Set(pasan));
+    assert.deepEqual(tabEquipos(t), tab, "las eliminatorias no cuentan en la clasificación");
+
+    for (const r of t.rondas) r.sorteo_publicado = r.resultados_publicados = true;
+    const v = vistaPublica(t);
+    const vs = v.rondas.find((r) => r.ronda === "Semifinales");
+    assert.ok(vs && vs.debates.every((d) => d.pasan.length === 2));
   }
 });
 

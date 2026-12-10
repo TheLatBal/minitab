@@ -70,3 +70,16 @@ export function registrarGanador(t, debate, posicionGanadora) {
   };
   return debate.resultado;
 }
+
+/** Para las semifinales: los dos equipos (por posición) que pasan a la final. */
+export function registrarClasificados(t, debate, posicionesQuePasan) {
+  const pasan = [...new Set(posicionesQuePasan)];
+  if (pasan.length !== 2 || !pasan.every((p) => POSICIONES.includes(p))) {
+    throw new ResultadoInvalido("Tienen que pasar exactamente dos equipos.");
+  }
+  debate.resultado = {
+    puestos: Object.fromEntries(POSICIONES.map((p) => [p, pasan.includes(p) ? 1 : 2])),
+    puntuaciones: {}, oradores: {},
+  };
+  return debate.resultado;
+}

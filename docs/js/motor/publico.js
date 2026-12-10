@@ -19,7 +19,9 @@ export function vistaPublica(t) {
           jueces: d.jueces.map((j) => juez(t, j).nombre),        // el primero preside
           trainees: d.trainees.map((j) => juez(t, j).nombre),
         };
-        if (r.resultados_publicados && d.resultado && r.eliminatoria) {
+        if (r.resultados_publicados && d.resultado && r.fase === "semifinales") {
+          fila.pasan = POSICIONES.filter((p) => d.resultado.puestos[p] === 1).map((p) => equipo(t, d.equipos[p]).nombre);
+        } else if (r.resultados_publicados && d.resultado && r.eliminatoria) {
           const ganadora = POSICIONES.find((p) => d.resultado.puestos[p] === 1);
           fila.ganador = equipo(t, d.equipos[ganadora]).nombre;
         } else if (r.resultados_publicados && d.resultado) {
@@ -34,7 +36,7 @@ export function vistaPublica(t) {
         }
         return fila;
       });
-    rondas.push({ ronda: r.eliminatoria ? "Final" : r.numero, debates });
+    rondas.push({ ronda: r.fase === "semifinales" ? "Semifinales" : r.eliminatoria ? "Final" : r.numero, debates });
   }
 
   const vista = { torneo: t.nombre, actualizado: new Date().toISOString(), rondas };

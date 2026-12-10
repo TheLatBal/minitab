@@ -109,7 +109,7 @@ export function generarSorteo(t, opciones = {}) {
 
   const pendiente = t.rondas.find((r) => r.debates.some((d) => !d.resultado));
   if (pendiente) throw new Error(`Faltan resultados de la ronda ${pendiente.numero}.`);
-  if (t.rondas.some((r) => r.eliminatoria)) throw new Error("Ya se ha jugado la final.");
+  if (t.rondas.some((r) => r.eliminatoria)) throw new Error("Ya han empezado las eliminatorias.");
 
   const equipos = t.equipos.filter((e) => e.activo);
   if (equipos.length < 4 || equipos.length % 4) {
@@ -210,33 +210,119 @@ export function avisosSorteo(t, ronda) {
   return avisos;
 }
 
+// --- 4. Eliminatorias: semifinales y final ----------------------------------------------
+
 /**
- * Final a 4 con los cuatro primeros (clasificación de admin: todas las rondas).
- * metodo "rotacion": a cada finalista, si se puede, la posición que aún no ha hecho.
- * metodo "azar":     posiciones al azar, como hace Tabbycat en eliminatorias.
+ * Los `cuantos` primeros de la clasificación de admin (todas las rondas clasificatorias,
+ * también las ocultas) entre los equipos ACTIVOS. Los comodines no salen en la
+ * clasificación, así que tampoco entran. Devuelve sus ids por orden de clasificación y
+ * los de los equipos retirados que habrían entrado por puesto (para avisar).
+ * Si hay empate en el corte (mismos puntos y misma suma de oradores), lanza un error.
  */
-export function generarFinal(t, { metodo = "rotacion", semilla } = {}) {
-  const azar = crearAzar(semilla);
+export function clasificados(t, cuantos) {
+  const tab = tabEquipos(t);
+  const activo = (f) => buscarEquipo(t, f.id).activo;
+  const elegibles = tab.filter(activo);
+  if (elegibles.length < cuantos) {
+    throw new Error(`Hacen falta al menos ${cuantos} equipos activos y hay ${elegibles.length}.`);
+  }
+  const corte = elegibles[cuantos - 1];
+  const empata = (f) => f.puntos === corte.puntos && f.suma_oradores === corte.suma_oradores;
+  if (elegibles.length > cuantos && empata(elegibles[cuantos])) {
+    const empatados = elegibles.filter(empata).map((f) => f.equipo);
+    throw new Error(`Empate en el corte (puesto ${cuantos}) entre ${empatados.join(", ")}: decide a mano.`);
+  }
+  const ultimo = tab.indexOf(corte);
+  return {
+    ids: elegibles.slice(0, cuantos).map((f) => f.id),
+    retirados: tab.slice(0, ultimo).filter((f) => !activo(f)).map((f) => f.id),
+  };
+}
+
+/** Los 4 que van a la final: los que pasan las semifinales, o los 4 primeros si no hay semis. */
+export function finalistas(t) {
+  const semis = t.rondas.find((r) => r.fase === "semifinales");
+  if (!semis) return clasificados(t, 4);
+  if (semis.debates.some((d) => !d.resultado)) throw new Error("Faltan resultados de las semifinales.");
+  const ids = [];
+  for (const d of semis.debates) {
+    const pasan = POSICIONES.filter((p) => d.resultado.puestos[p] === 1).map((p) => d.equipos[p]);
+    if (pasan.length !== 2) throw new Error(`En ${d.sala} tienen que pasar exactamente dos equipos.`);
+    ids.push(...pasan);
+  }
+  return { ids, retirados: [] };
+}
+
+/** Veces que cada equipo ha estado en cada posición, contando también las eliminatorias. */
+function posicionesTotales(t) {
+  const veces = {};
+  for (const r of t.rondas) {
+    for (const d of r.debates) {
+      POSICIONES.forEach((pos, k) => {
+        (veces[d.equipos[pos]] ??= [0, 0, 0, 0])[k] += 1;
+      });
+    }
+  }
+  return veces;
+}
+
+/**
+ * Coloca a 4 equipos en los bancos de una sala de eliminatoria.
+ * "rotacion": a cada uno, si se puede, la posición que menos ha hecho.
+ * "azar":     al azar, como hace Tabbycat en eliminatorias.
+ */
+function colocarEnSala(t, ids, metodo, azar) {
+  if (metodo === "azar") return azar.shuffle([...ids]);
+  const veces = posicionesTotales(t);
+  const filas = azar.shuffle([0, 1, 2, 3]);
+  const C = filas.map((i) => {
+    const h = veces[ids[i]] ?? [0, 0, 0, 0];
+    return h.map((x) => x - Math.min(...h));
+  });
+  const orden = [null, null, null, null];
+  for (const [i, k] of asignar(C)) orden[k] = ids[filas[i]];
+  return orden;
+}
+
+function comprobarAntesDeEliminatoria(t) {
   if (t.rondas.some((r) => r.debates.some((d) => !d.resultado))) {
     throw new Error("Faltan resultados de alguna ronda.");
   }
-  const tab = tabEquipos(t);
-  if (tab.length < 4) throw new Error("Hacen falta al menos 4 equipos para la final.");
-  if (tab.length > 4 && tab[4].puesto <= 4) {
-    const empatados = tab.filter((f) => f.puesto === tab[4].puesto).map((f) => f.equipo);
-    throw new Error(`Empate en el corte de la final entre ${empatados.join(", ")}: decide a mano.`);
+  if (!t.rondas.some((r) => !r.eliminatoria)) throw new Error("Antes hace falta al menos una ronda clasificatoria.");
+}
+
+/**
+ * Semifinales como Tabbycat (FirstBPEliminationDrawGenerator, "four-way fold"):
+ * con los 8 primeros activos, una sala con 1º, 4º, 5º y 8º, y otra con 2º, 3º, 6º y 7º.
+ * Pasan dos equipos de cada sala a la final.
+ */
+export function generarSemifinales(t, { metodo = "rotacion", semilla } = {}) {
+  const azar = crearAzar(semilla);
+  comprobarAntesDeEliminatoria(t);
+  if (t.rondas.some((r) => r.eliminatoria)) throw new Error("Las eliminatorias ya han empezado.");
+  const ids = clasificados(t, 8).ids;
+  const salas = [[0, 3, 4, 7], [1, 2, 5, 6]].map((puestos) => puestos.map((p) => ids[p]));
+  const nombres = azar.sample(t.salas, 2);
+  const debates = salas.map((equipos, s) => {
+    const orden = colocarEnSala(t, equipos, metodo, azar);
+    return nuevoDebate(nombres[s], Object.fromEntries(POSICIONES.map((p, k) => [p, orden[k]])));
+  });
+  const ronda = nuevaRonda(t.rondas.length + 1, debates, true);
+  ronda.fase = "semifinales";
+  return ronda;
+}
+
+/** Final a 4 (ver finalistas()). metodo: "rotacion" o "azar". */
+export function generarFinal(t, { metodo = "rotacion", semilla } = {}) {
+  const azar = crearAzar(semilla);
+  comprobarAntesDeEliminatoria(t);
+  if (t.rondas.some((r) => r.fase === "final")) throw new Error("La final ya está sorteada.");
+  if (t.eliminatorias === "semifinales" && !t.rondas.some((r) => r.fase === "semifinales")) {
+    throw new Error("Este torneo tiene semifinales: primero hay que sortearlas.");
   }
-  let orden = tab.slice(0, 4).map((f) => f.id);
-  if (metodo === "azar") {
-    azar.shuffle(orden);
-  } else {
-    const estado = estadoEquipos(t);
-    const filas = azar.shuffle([0, 1, 2, 3]);
-    const C = filas.map((i) => estado[orden[i]].posiciones);
-    const nuevo = [null, null, null, null];
-    for (const [i, k] of asignar(C)) nuevo[k] = orden[filas[i]];
-    orden = nuevo;
-  }
+  const orden = colocarEnSala(t, finalistas(t).ids, metodo, azar);
   const final = nuevoDebate(azar.choice(t.salas), Object.fromEntries(POSICIONES.map((p, k) => [p, orden[k]])));
-  return nuevaRonda(t.rondas.length + 1, [final], true);
+  const ronda = nuevaRonda(t.rondas.length + 1, [final], true);
+  ronda.fase = "final";
+  return ronda;
 }

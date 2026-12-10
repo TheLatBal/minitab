@@ -23,6 +23,7 @@ async function obtener() {
 function bancoPublico(d, pos) {
   let html = `<span class="equipo-nombre">${esc(d.equipos[pos])}</span>`;
   if (d.ganador && d.ganador === d.equipos[pos]) html += `<span class="puesto p1">Gana la final</span>`;
+  if (d.pasan?.includes(d.equipos[pos])) html += `<span class="puesto p1">Pasa a la final</span>`;
   const res = d.resultado?.[pos];
   if (res) {
     html += `<span class="puesto p${res.puesto}">${ordinal(res.puesto)}</span>`;
@@ -43,13 +44,13 @@ function piePublico(d) {
   return `<div class="jueces">${lineas.join("")}</div>`;
 }
 
-const tituloRonda = (r) => (r.ronda === "Final" ? "Final" : `Ronda ${r.ronda}`);
+const tituloRonda = (r) => (typeof r.ronda === "string" ? r.ronda : `Ronda ${r.ronda}`);
 
 const salas = (r) => `<div class="salas">${r.debates.map((d) => tarjetaSala({
   sala: d.sala,
   contenidoBanco: (pos) => bancoPublico(d, pos),
   pie: piePublico(d),
-  clase: d.resultado || d.ganador ? "con-resultado" : "",
+  clase: d.resultado || d.ganador || d.pasan ? "con-resultado" : "",
 })).join("")}</div>`;
 
 function tablaEquipos(filas) {
