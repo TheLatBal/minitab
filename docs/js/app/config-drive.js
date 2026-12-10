@@ -7,7 +7,7 @@
 // Si los dejas vacíos, la web funciona igual, pero sin el botón de Drive.
 
 export const CONFIG_DRIVE = {
-  clientId: "",   // ID de cliente OAuth, termina en .apps.googleusercontent.com
-  apiKey: "",     // Clave de API, empieza por AIza
-  appId: "",      // Número del proyecto (Project number), solo cifras
+  clientId: "1048102039507-jvfvg28ihgacl96vk8a9gidurg4dk8ck.apps.googleusercontent.com",   // ID de cliente OAuth, termina en .apps.googleusercontent.com
+  apiKey: "AIzaSyBnRmYOhLzs3mow9Lm8Avebu1WGMM3RPVA",     // Clave de API, empieza por AIza
+  appId: "1048102039507",      // Número del proyecto (Project number), solo cifras
 };
