@@ -28,6 +28,7 @@ export function nuevoTorneo(nombre = "Torneo del club") {
     tab_equipos_publico: false,
     tab_oradores_publico: false,
     top_oradores: null,
+    desempates: [],   // empates decididos a mano (ver clasificacion.js)
   };
 }
 
@@ -68,12 +69,14 @@ export function nuevaRonda(numero, debates, eliminatoria = false) {
 export const nombreRonda = (r) =>
   r.fase === "semifinales" ? "Semifinales" : r.eliminatoria ? "Final" : `Ronda ${r.numero}`;
 
-/** Siguiente id libre con un prefijo: "e1", "e2"... */
+/** Id nuevo con un prefijo: "e17k3x". Lleva tres letras al azar para que dos personas
+ *  que añaden a la vez desde Drive (cada una en su ordenador) no creen el mismo id. */
 export function nuevoId(lista, prefijo) {
   const usados = new Set(lista.map((x) => x.id));
-  let k = lista.length + 1;
-  while (usados.has(`${prefijo}${k}`)) k++;
-  return `${prefijo}${k}`;
+  let id;
+  do id = `${prefijo}${lista.length + 1}${Math.random().toString(36).slice(2, 5)}`;
+  while (usados.has(id));
+  return id;
 }
 
 // --- búsquedas --------------------------------------------------------------------
@@ -98,6 +101,7 @@ export const juezHaJuzgado = (t, id) =>
 export function normalizar(t) {
   const base = nuevoTorneo(t.nombre ?? "Torneo");
   const out = { ...base, ...t };
+  out.desempates = (t.desempates ?? []).map((d) => ({ ...d, grupo: [...d.grupo], orden: [...d.orden] }));
   out.equipos = (t.equipos ?? []).map((e) => ({ club: "", comodin: false, activo: true, ...e }));
   out.jueces = (t.jueces ?? []).map((j) => ({
     nivel: 2.5, club: "", trainee: false, conflictos: [], disponible: true, ...j,

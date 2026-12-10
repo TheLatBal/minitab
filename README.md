@@ -150,11 +150,30 @@ En **Torneo → Eliminatorias** eliges qué pasa después de las rondas clasific
 
 Con todos los resultados metidos, **Rondas → Sortear las semifinales** (o **Sortear la final**).
 Solo cuentan los **equipos disponibles**: si uno de los primeros no lo está (Disponible
-desmarcado), entra el siguiente y el borrador te avisa. Si hay empate en el corte (mismos puntos y
-misma suma de oradores), te salen los equipos empatados para que marques quién pasa, o pulses
-**Elegir al azar**. Si después de sortear desmarcas a alguien del borrador, el borrador te avisa y
-no te deja confirmarlo hasta que vuelvas a sortear. Las posiciones pueden salir por rotación (cada equipo a la
-que menos ha hecho, si se puede) o al azar. Las eliminatorias no cuentan para las clasificaciones.
+desmarcado), entra el siguiente y el borrador te avisa. Si después de sortear desmarcas a alguien
+del borrador, el borrador te avisa y no te deja confirmarlo hasta que vuelvas a sortear. Las
+posiciones pueden salir por rotación (cada equipo a la que menos ha hecho, si se puede) o al azar.
+Las eliminatorias no cuentan para las clasificaciones.
+
+### Empates en la clasificación
+
+La clasificación de equipos se ordena por:
+
+1. puntos;
+2. suma de puntos de orador;
+3. número de primeros puestos;
+4. número de segundos puestos.
+
+Si aun así hay equipos empatados, en **Clasificación** aparece la pestaña **Desempate**, con un
+número que indica cuántos empates quedan. Para cada empate te pregunta «¿Quién queda 5º?» y
+pulsas el equipo que gana. Si hay más de dos empatados, vuelve a preguntar por el siguiente
+puesto. Puedes **Elegir al azar** y **Deshacer**.
+
+Si el empate decide quién pasa a la final o a las semis, sale arriba del todo, marcado, y Rondas
+avisa antes de sortear con un botón **Ir a desempatar** que te lleva directo. Cuando lo
+decides, ahí mismo te sale el botón para sortear. La decisión se guarda con el torneo y
+también va a Drive. Si luego cambia algún resultado y el empate ya no es el mismo, deja de
+valer y hay que volver a decidirlo.
 
 ---
 
@@ -162,9 +181,10 @@ que menos ha hecho, si se puede) o al azar. Las eliminatorias no cuentan para la
 
 - **Para usarlo**, basta con el enlace `https://TU-USUARIO.github.io/minitab/`. No hay que
   instalar nada y funciona en ordenador y en móvil.
-- **Los datos se guardan en el navegador** de quien lleva el tab, no en internet. Dos personas
-  con el enlace no ven el mismo torneo. Para pasárselo a otra persona: **Datos → Descargar
-  copia**, se lo mandas por privado y ella lo abre con **Datos → Abrir una copia**.
+- **Los datos se guardan en el navegador** de quien lleva el tab. Dos personas con el enlace
+  no ven el mismo torneo, salvo que lo guardéis en **Google Drive** (sección 4). Sin Drive, para
+  pasárselo a otra persona: **Datos → Descargar copia**, se lo mandas por privado y ella lo
+  abre con **Datos → Abrir una copia**.
 - **Nunca subas la copia al repositorio**: lleva todos los resultados, también los ocultos. Si
   usas git, el `.gitignore` ya evita subir por error los archivos `minitab-*.json`. Desde el
   navegador no hay esa protección: mira bien qué arrastras.
@@ -180,7 +200,101 @@ que menos ha hecho, si se puede) o al azar. Las eliminatorias no cuentan para la
 
 ---
 
-## 4. Cambiar el aspecto
+## 4. Guardar el torneo en Google Drive (opcional)
+
+Sirve para que varias personas del club trabajéis sobre el mismo torneo, cada una desde su
+ordenador o móvil.
+
+### Cómo funciona
+
+- **Cada persona entra con su propia cuenta de Google**, no hay una cuenta del club. La web es
+  pública, pero solo puede abrir los archivos que cada persona crea o elige con ella. Quien
+  no tenga acceso a tu carpeta no ve nada.
+- El torneo es un archivo `.json` en una carpeta de Drive. La compartes con el resto de
+  adjudicadores como cualquier carpeta.
+- **Los cambios se guardan solos.** Tardan un segundo en subirse, y a los demás les llegan en
+  unos 15 segundos o al volver a la pestaña.
+- **Si dos personas cambian cosas distintas a la vez, se juntan.** Por ejemplo, una mete el
+  resultado del Aula 1 y otra el del Aula 2. Solo si las dos cambian lo mismo, la web pregunta
+  con qué versión quedarse. Nunca se pisa nada sin avisar.
+- Los borradores de sorteo no se suben. Se sube al pulsar **Confirmar**.
+- El inicio de sesión de Google dura una hora. Si caduca, la web avisa y guarda los cambios en
+  el navegador hasta que pulsas **Conectar**.
+
+### Configurarlo (una sola vez, lo hace quien mantiene el repositorio)
+
+Hace falta un proyecto gratuito de Google Cloud. Son unos 10 minutos.
+
+1. Entra en <https://console.cloud.google.com> con tu cuenta. Arriba, en el selector de
+   proyectos, pulsa **Proyecto nuevo**, ponle un nombre (por ejemplo `minitab`) y **Crear**.
+2. **Activa las dos APIs.** Ve a **APIs y servicios → Biblioteca**. Busca **Google Drive API**
+   y pulsa **Habilitar**. Haz lo mismo con **Google Picker API**.
+3. **Pantalla de permisos.** Ve a **Google Auth Platform** (o **APIs y servicios → Pantalla de
+   consentimiento de OAuth**) y pulsa **Empezar**:
+   - **Información de la aplicación**: nombre `minitab` y tu correo.
+   - **Audiencia**: **Externos**.
+   - **Información de contacto**: tu correo.
+   - Acepta y **Crear**.
+4. **Usuarios de prueba.** En **Audiencia**, deja la app en **Prueba**. En **Usuarios de
+   prueba**, añade el Gmail de cada adjudicador que vaya a usarlo, el tuyo incluido. Caben
+   hasta 100.
+   - Así no hace falta que Google revise la app.
+   - Al conectar verán un aviso de «Google no ha verificado esta aplicación». Es normal: hay
+     que pulsar **Continuar**.
+   - En modo Prueba, Google pide volver a dar permiso cada 7 días.
+5. **Permiso que pide.** En **Acceso a datos → Añadir o quitar permisos**, añade
+   `https://www.googleapis.com/auth/drive.file` («ver, editar, crear y eliminar solo los
+   archivos de Drive que uses con esta aplicación») y **Guarda**. Es el permiso más pequeño:
+   la web no puede ver el resto de tu Drive.
+6. **ID de cliente.** En **Clientes → Crear cliente**:
+   - Tipo **Aplicación web**, nombre `minitab web`.
+   - En **Orígenes autorizados de JavaScript**, añade `https://TU-USUARIO.github.io`, sin
+     `/minitab` ni barra final. Si lo pruebas en tu ordenador, añade también
+     `http://localhost:8000`.
+   - **Crear**. Copia el **ID de cliente**, que termina en `.apps.googleusercontent.com`.
+7. **Clave de API.** En **APIs y servicios → Credenciales → Crear credenciales → Clave de
+   API**. Copia la clave, que empieza por `AIza`. Luego edítala para restringirla:
+   - **Restricciones de aplicaciones → Sitios web**: añade `https://TU-USUARIO.github.io/*`
+     y `https://docs.google.com/*`. La segunda la necesita el selector de archivos de Google.
+   - **Restricciones de API → Restringir clave**: marca **Google Drive API** y **Google
+     Picker API**.
+   - **Guardar**.
+8. **Número del proyecto.** En **IAM y administración → Configuración**, copia el **Número
+   del proyecto**. Son solo cifras.
+9. Abre `docs/js/app/config-drive.js` en tu copia del repositorio y rellena los tres datos:
+
+   ```js
+   export const CONFIG_DRIVE = {
+     clientId: "1234567890-abc...apps.googleusercontent.com",
+     apiKey: "AIza...",
+     appId: "1234567890",
+   };
+   ```
+
+   Haz Commit y Push. En un par de minutos aparece el apartado **Google Drive** en **Datos**.
+
+Estos tres datos **no son secretos**: van dentro de cualquier web que use Google y se pueden
+subir a un repositorio público. Lo que protege el torneo es que cada persona entra con su
+cuenta y que la clave solo funciona desde tu web.
+
+### Usarlo con el resto de adjudicadores
+
+1. Tú, con el torneo abierto: **Datos → Google Drive → Crear en mi Drive (carpeta nueva)**.
+   Entras con tu cuenta de Google y se crea en tu Drive una carpeta con el archivo del torneo
+   dentro. Si ya tienes una carpeta compartida, usa **Guardar en una carpeta que ya tengo**.
+2. Pulsa **Abrir la carpeta en Drive** → **Compartir** → añade a los adjudicadores como
+   **Editor**. Si alguien solo debe mirar, añádelo como **Lector**.
+3. Cada adjudicador entra en la web, va a **Datos → Abrir un torneo de Drive**, entra con su
+   cuenta y elige el archivo. Lo encuentra en **Compartidos conmigo**.
+4. A partir de ahí la web recuerda el archivo. Al volver a entrar solo hay que pulsar
+   **Conectar**. Arriba a la derecha se ve si está todo guardado.
+
+**Cargar ejemplo**, **Torneo nuevo** y **Abrir una copia** desconectan la web del archivo de
+Drive. El archivo de Drive no se borra ni se cambia.
+
+---
+
+## 5. Cambiar el aspecto
 
 Todo el estilo está en [`docs/css/estilo.css`](docs/css/estilo.css). Al principio están las
 variables (colores de gobierno y oposición, fondo, letras, tamaños), y cada bloque lleva un
@@ -200,7 +314,7 @@ el melocotón #FDCE96 para resaltar). Los bancos de gobierno y oposición van si
 
 ---
 
-## 5. Cómo funciona por dentro
+## 6. Cómo funciona por dentro
 
 ```
 docs/                       la web (lo que publica GitHub Pages)

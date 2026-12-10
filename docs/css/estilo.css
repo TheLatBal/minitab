@@ -164,6 +164,46 @@ code {
   border-bottom-color: var(--sobre-marca);
 }
 
+/* Indicador de Google Drive en la cabecera */
+.estado-drive {
+  color: var(--sobre-marca-suave);
+  font-size: 0.9rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.estado-drive:hover { color: var(--sobre-marca); text-decoration: underline; }
+.estado-drive.sin-sesion, .estado-drive.conflicto, .estado-drive.error {
+  color: var(--tinta);
+  background: var(--resalte-claro);
+  border-radius: var(--radio-pequeno);
+  padding: 0.15rem 0.5rem;
+}
+
+/* Avisos de Drive bajo la cabecera: conectar de nuevo, conflicto, error */
+.contenedor-aviso-nube { padding: 0 var(--espacio); }
+.contenedor-aviso-nube:empty { display: none; }
+.aviso-nube {
+  max-width: var(--ancho-maximo);
+  margin: 1rem auto 0;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--resalte);
+  border-radius: var(--radio);
+  background: var(--resalte-claro);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.aviso-nube p { margin: 0; }
+.aviso-nube .botones { margin: 0; }
+.aviso-nube.conflicto { border-color: var(--error); background: var(--error-claro); }
+
+.estado-nube { font-weight: 500; }
+.estado-nube.error, .estado-nube.conflicto { color: var(--error); }
+.estado-nube.solo-lectura, .estado-nube.sin-sesion { color: var(--aviso); }
+.pasos { padding-left: 1.25rem; max-width: 70ch; }
+.pasos li { margin-bottom: 0.4rem; }
+
 /* --- Contenido y bloques ----------------------------------------------------- */
 
 .contenido {
@@ -599,21 +639,133 @@ input.numero { width: 5.5rem; }
 
 /* --- Rondas en el panel ---------------------------------------------------------------- */
 
-/* Empate en el corte de las eliminatorias: elegir quién pasa */
-.desempate {
-  padding: 1rem;
+/* Empates: aviso con enlace a Clasificación → Desempate */
+.aviso-empate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
   border: 2px solid var(--resalte);
   border-radius: var(--radio);
-  background: var(--superficie);
+  background: var(--resalte-suave);
 }
+.aviso-empate p { margin: 0; flex: 1 1 22rem; max-width: 70ch; }
+.aviso-listo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radio);
+  background: var(--ok-claro);
+  border: 2px solid var(--ok);
+}
+.aviso-listo p { margin: 0; font-weight: 500; }
+
+/* Subpestañas de Clasificación */
+.subpestanas {
+  display: flex;
+  gap: 0.25rem;
+  margin: -0.5rem 0 1.5rem;
+  border-bottom: 1px solid var(--linea);
+}
+.subpestanas a {
+  padding: 0.5rem 0.9rem 0.45rem;
+  color: var(--tinta-suave);
+  text-decoration: none;
+  font-weight: 500;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+}
+.subpestanas a:hover { color: var(--tinta); }
+.subpestanas a[aria-current="page"] { color: var(--marca); border-bottom-color: var(--marca); }
+
+/* Número de empates sin decidir, en la pestaña */
+.insignia {
+  display: inline-block;
+  min-width: 1.3rem;
+  padding: 0 0.35rem;
+  border-radius: 0.65rem;
+  background: var(--resalte-claro);
+  color: var(--tinta);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3rem;
+  text-align: center;
+  vertical-align: 0.1em;
+}
+
+/* Clasificación: puestos empatados o decididos a mano */
+.etiqueta {
+  display: inline-block;
+  margin-left: 0.3rem;
+  padding: 0 0.35rem;
+  border-radius: var(--radio-pequeno);
+  background: var(--banco-fondo);
+  border: 1px solid var(--linea);
+  color: var(--tinta-suave);
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.etiqueta.empate { background: var(--resalte-claro); border-color: var(--resalte); color: var(--tinta); }
+.etiqueta.empate:hover { text-decoration: underline; }
+.puesto-tab { white-space: nowrap; }
+.fila-empate td { background: var(--resalte-suave); }
+
+/* Desempate: un grupo de empatados por tarjeta; se pulsa el equipo que gana */
+.grupo-empate {
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  max-width: 52rem;
+}
+.grupo-empate h2 { margin-top: 0; }
+.grupo-empate.en-corte { border: 2px solid var(--resalte); }
+.grupo-empate.resuelto { background: transparent; }
+.grupo-empate .ayuda { margin-top: 0; }
+.etiqueta-corte {
+  display: inline-block;
+  margin: 0 0 0.5rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--radio-pequeno);
+  background: var(--resalte-claro);
+  font-weight: 600;
+}
+.orden-decidido { margin: 0.5rem 0 0.75rem; padding-left: 2.2rem; }
+.orden-decidido li { padding: 0.15rem 0; }
+.orden-decidido li::marker { font-family: var(--letra-titulos); font-weight: 700; color: var(--marca); }
+
 .lista-desempate {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
   gap: 0.6rem;
-  margin: 0.75rem 0;
+  margin: 0.5rem 0 0.75rem;
 }
-.lista-desempate .banco-ganador { flex-wrap: wrap; }
-.lista-desempate .nivel { flex-basis: 100%; padding-left: 1.6rem; }
+.banco-desempate {
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  font: inherit;
+  color: var(--tinta);
+  text-align: left;
+  cursor: pointer;
+  border-width: 2px;
+  transition: border-color 0.12s, background-color 0.12s;
+}
+.banco-desempate .equipo-nombre { font-weight: 600; font-size: var(--t-medio); font-family: var(--letra-titulos); }
+.banco-desempate .nivel { color: var(--tinta-suave); font-size: 0.85rem; }
+.banco-desempate:hover { border-color: var(--marca); background: var(--resalte-suave); }
+.banco-desempate:focus-visible { outline: 3px solid var(--resalte); outline-offset: 2px; }
+.banco-desempate:active { background: var(--resalte-claro); }
+
+.mensaje .botones { margin: 0; flex-wrap: nowrap; }
+.mensaje .boton { white-space: nowrap; }
 
 /* Lo que impide confirmar un borrador (equipos o jueces no disponibles) */
 .avisos.bloqueos {

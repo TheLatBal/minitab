@@ -7,7 +7,7 @@ import { test } from "node:test";
 import {
   POSICIONES, ResultadoInvalido, asignar, asignarJueces, avisosSorteo, crearAzar, saltos, tramos,
   EmpateEnCorte, clasificados, equipo, estadoEquipos, finalistas, generarFinal, generarSemifinales, generarSorteo, juez, normalizar,
-  nuevoEquipo, nuevoJuez, registrarClasificados,
+  nuevoEquipo, nuevoJuez, registrarClasificados, nuevaRonda, nuevoDebate, gruposEmpatados, elegirEnDesempate, deshacerDesempate,
   nuevoTorneo, registrarGanador, registrarResultado, tabEquipos, vistaPublica,
 } from "../docs/js/motor/index.js";
 
@@ -271,7 +271,7 @@ test("final: los cuatro primeros, no cuenta en la clasificación, ganador públi
     const t = torneoAleatorio(16, 6, azar);
     jugar(t, 3, azar);
     let final;
-    try { final = generarFinal(t, { semilla: azar.random() }); } catch (e) { assert.match(e.message, /Empate/); continue; }
+    try { final = generarFinal(t, { semilla: azar.random() }); } catch (e) { assert.match(e.message, /empate/i); continue; }
     hechas++;
     const antes = tabEquipos(t);
     assert.deepEqual(new Set(Object.values(final.debates[0].equipos)), new Set(antes.slice(0, 4).map((f) => f.id)));
@@ -298,7 +298,7 @@ test("final: los equipos retirados (no activos) no entran; entra el siguiente", 
     const retirados = azar.sample(tab.slice(0, 4).map((f) => f.id), 2);
     for (const id of retirados) equipo(t, id).activo = false;
     let final;
-    try { final = generarFinal(t, { semilla: azar.random() }); } catch (e) { assert.match(e.message, /Empate/); continue; }
+    try { final = generarFinal(t, { semilla: azar.random() }); } catch (e) { assert.match(e.message, /empate/i); continue; }
     hechas++;
     const dentro = new Set(Object.values(final.debates[0].equipos));
     for (const id of retirados) assert.ok(!dentro.has(id), "un retirado ha entrado en la final");
@@ -326,7 +326,7 @@ test("semifinales: cruce de Tabbycat (1-4-5-8 y 2-3-6-7) entre activos, y final 
     equipo(t, retirado).activo = false;
     assert.throws(() => generarFinal(t), /semifinales/);
     let semis;
-    try { semis = generarSemifinales(t, { semilla: azar.random() }); } catch (e) { assert.match(e.message, /Empate/); continue; }
+    try { semis = generarSemifinales(t, { semilla: azar.random() }); } catch (e) { assert.match(e.message, /empate/i); continue; }
     hechas++;
     const sembrados = tab.filter((f) => f.id !== retirado).slice(0, 8).map((f) => f.id);
     const sala = (d) => new Set(Object.values(d.equipos));
@@ -358,34 +358,79 @@ test("semifinales: cruce de Tabbycat (1-4-5-8 y 2-3-6-7) entre activos, y final 
   }
 });
 
-test("empate en el corte: se pide elegir y se respeta lo elegido", () => {
-  // 6 equipos con resultados a mano: dos empatados exactos en el 4º puesto
-  const t = nuevoTorneo("empate");
+// 8 equipos, 2 rondas montadas a mano: todos acaban con 3 puntos y 290 de oradores.
+// e0, e3, e4, e7 tienen un primer puesto; e1, e2, e5, e6, un segundo.
+function torneoEmpatado() {
+  const t = nuevoTorneo("empates");
   for (let k = 0; k < 8; k++) t.equipos.push(nuevoEquipo(`e${k}`, `E${k}`, ["a", "b"]));
-  for (let k = 0; k < 4; k++) t.jueces.push(nuevoJuez(`j${k}`, `J${k}`, 3));
-  const ronda = generarSorteo(t, { semilla: 1 });
-  t.rondas.push(ronda);
-  // sala 1: puestos 1..4 con sumas 160, 150, 140, 130; sala 2: igual
-  for (const d of ronda.debates) {
-    registrarResultado(t, d, { OG: 1, OO: 2, CG: 3, CO: 4 },
-      { OG: [80, 80], OO: [75, 75], CG: [70, 70], CO: [65, 65] });
-  }
-  // los dos 2º (2 pts, 150) empatan en el corte del puesto 4: 1º,1º,2º,2º -> no hay empate en 4
-  // forzamos el empate en el 3er puesto pidiendo 3 clasificados
+  const sala = (n, ids) => nuevoDebate(`Aula ${n}`, Object.fromEntries(POSICIONES.map((p, k) => [p, ids[k]])));
+  t.rondas.push(nuevaRonda(1, [sala(1, ["e0", "e1", "e2", "e3"]), sala(2, ["e4", "e5", "e6", "e7"])]));
+  t.rondas.push(nuevaRonda(2, [sala(1, ["e3", "e2", "e1", "e0"]), sala(2, ["e7", "e6", "e5", "e4"])]));
+  const notas = { 1: [80, 80], 2: [75, 75], 3: [70, 70], 4: [65, 65] };
+  const poner = (d, puestos) => registrarResultado(t, d, puestos,
+    Object.fromEntries(POSICIONES.map((p) => [p, notas[puestos[p]]])));
+  for (const d of t.rondas[0].debates) poner(d, { OG: 1, OO: 2, CG: 3, CO: 4 });
+  for (const d of t.rondas[1].debates) poner(d, { OG: 1, OO: 2, CG: 3, CO: 4 });
+  return { t, poner };
+}
+
+test("desempate: puntos, oradores, primeros y segundos puestos", () => {
+  const { t } = torneoEmpatado();
+  const tab = tabEquipos(t);
+  assert.ok(tab.every((f) => f.puntos === 3 && f.suma_oradores === 290));
+  assert.deepEqual(new Set(tab.slice(0, 4).map((f) => f.id)), new Set(["e0", "e3", "e4", "e7"]), "más primeros puestos, por delante");
+  assert.ok(tab.slice(0, 4).every((f) => f.puesto === 1 && f.empate && f.primeros === 1));
+  assert.ok(tab.slice(4).every((f) => f.puesto === 5 && f.segundos === 1));
+  // el grupo de 4 cabe justo en la final: no hay que decidir nada
+  assert.deepEqual(new Set(clasificados(t, 4).ids), new Set(["e0", "e3", "e4", "e7"]));
+  assert.equal(gruposEmpatados(t).length, 2);
+});
+
+test("desempate a mano: se elige uno a uno, se puede deshacer y caduca si cambian los resultados", () => {
+  const { t, poner } = torneoEmpatado();
   let err;
-  try { clasificados(t, 3); } catch (e) { err = e; }
+  try { clasificados(t, 2); } catch (e) { err = e; }
   assert.ok(err instanceof EmpateEnCorte);
-  assert.equal(err.plazas, 1);
-  assert.equal(err.candidatos.length, 2);
-  const elegido = err.candidatos[1];
-  const res = clasificados(t, 3, { desempate: [elegido] });
-  assert.equal(res.ids.length, 3);
-  assert.ok(res.ids.includes(elegido) && !res.ids.includes(err.candidatos[0]));
-  // elegir de más o de menos vuelve a pedir el desempate
-  assert.throws(() => clasificados(t, 3, { desempate: err.candidatos }), EmpateEnCorte);
-  // un no disponible no cuenta: si el otro empatado no está, ya no hay empate
-  equipo(t, err.candidatos[0]).activo = false;
-  assert.ok(clasificados(t, 3).ids.includes(elegido));
+  assert.equal(err.plazas, 2);
+  assert.equal(err.candidatos.length, 4);
+
+  const g = gruposEmpatados(t)[0];
+  elegirEnDesempate(t, g.firma, "e7");
+  let tab = tabEquipos(t);
+  assert.equal(tab[0].id, "e7"); assert.equal(tab[0].puesto, 1); assert.ok(tab[0].a_mano && !tab[0].empate);
+  assert.ok(tab.slice(1, 4).every((f) => f.puesto === 2 && f.empate));
+  assert.throws(() => clasificados(t, 2), EmpateEnCorte, "aún quedan 3 para 1 plaza");
+
+  elegirEnDesempate(t, g.firma, "e3");
+  assert.deepEqual(clasificados(t, 2).ids, ["e7", "e3"]);
+  assert.throws(() => elegirEnDesempate(t, g.firma, "e3"), /ya tiene su puesto/);
+
+  elegirEnDesempate(t, g.firma, "e4");   // con dos, el último queda decidido solo
+  tab = tabEquipos(t);
+  assert.deepEqual(tab.slice(0, 4).map((f) => [f.id, f.puesto]), [["e7", 1], ["e3", 2], ["e4", 3], ["e0", 4]]);
+  assert.ok(gruposEmpatados(t)[0].resuelto);
+
+  deshacerDesempate(t, g.firma, g.ids);
+  tab = tabEquipos(t);
+  assert.deepEqual(tab.slice(0, 2).map((f) => f.id), ["e7", "e3"]);
+  assert.ok(tab.slice(2, 4).every((f) => f.puesto === 3 && f.empate));
+
+  // sobrevive a guardar y abrir la copia
+  const copia = normalizar(JSON.parse(JSON.stringify(t)));
+  assert.deepEqual(tabEquipos(copia).map((f) => f.puesto), tabEquipos(t).map((f) => f.puesto));
+
+  // cambia un resultado: el grupo ya no es el mismo y la decisión deja de valer
+  poner(t.rondas[1].debates[1], { OG: 4, OO: 2, CG: 3, CO: 1 });
+  tab = tabEquipos(t);
+  assert.equal(tab[0].id, "e4");
+  const g2 = gruposEmpatados(t).find((x) => x.ids.includes("e3"));
+  assert.deepEqual(new Set(g2.ids), new Set(["e0", "e3"]));
+  assert.ok(g2.orden.length === 0 && !g2.resuelto);
+
+  // un no disponible no cuenta: si el otro empatado no está, ya no hay empate en el corte
+  assert.throws(() => clasificados(t, 2), EmpateEnCorte);
+  equipo(t, "e0").activo = false;
+  assert.deepEqual(clasificados(t, 2).ids, ["e4", "e3"]);
 });
 
 test("visibilidad: el público solo ve lo publicado", () => {

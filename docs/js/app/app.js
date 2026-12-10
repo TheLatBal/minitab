@@ -3,6 +3,7 @@
 import * as M from "../motor/index.js";
 import { cargarBorrador, cargarTorneo, guardarBorrador, guardarTorneo, torneoDeEjemplo } from "./almacen.js";
 import { activarArrastre } from "./arrastrar.js";
+import * as N from "./nube.js";
 import { descargar, esc, leerJSON, ordinal, tarjetaSala } from "./ui.js";
 
 const { POSICIONES } = M;
@@ -17,25 +18,33 @@ let editando = null;                  // "numeroRonda:indiceDebate" del resultad
 let intento = null;                   // valores del último intento fallido de guardar resultado
 let errorResultado = null;
 let verComoPublico = false;
-let empate = null;                    // { fase, metodo, candidatos, plazas, error }: empate en el corte por resolver
+let empate = null;                    // { fase, metodo }: se intentó sortear una eliminatoria y había empate en el corte
 let maxSaltos = 1;                    // a cuántos equipos se puede saltar quien cambia de sala
 let mensaje = null;
 let temporizadorMensaje = null;
 
 const contenido = document.getElementById("contenido");
 
-const pestanaActual = () => {
-  const p = location.hash.slice(1);
-  return PESTANAS.includes(p) ? p : "torneo";
-};
+// La dirección es #pestaña o #pestaña/subpestaña (p. ej. #clasificacion/desempate).
+const ruta = () => decodeURIComponent(location.hash.slice(1)).split("/");
+const pestanaActual = () => (PESTANAS.includes(ruta()[0]) ? ruta()[0] : "torneo");
+const subpestana = () => ruta()[1] ?? "";
+
+let textoGuardado = JSON.stringify(t);   // para saber si el torneo ha cambiado (y subirlo a Drive)
 
 function guardar() {
   const ok = guardarTorneo(t) && guardarBorrador(borrador);
   if (!ok) avisar("error", "Este navegador no deja guardar. Descarga una copia en Datos antes de cerrar.");
+  const texto = JSON.stringify(t);
+  if (texto !== textoGuardado) {
+    textoGuardado = texto;
+    N.cambio();                         // los borradores no se suben: solo lo confirmado
+  }
 }
 
-function avisar(tipo, texto) {
-  mensaje = { tipo, texto };
+/** Mensaje abajo de la pantalla. enlace = { href, texto }: un botón que lleva a donde se arregla. */
+function avisar(tipo, texto, enlace = null) {
+  mensaje = { tipo, texto, enlace };
   pintarMensaje();
   clearTimeout(temporizadorMensaje);
   if (tipo === "ok") temporizadorMensaje = setTimeout(() => { mensaje = null; pintarMensaje(); }, 5000);
@@ -47,7 +56,10 @@ function pintarMensaje() {
   caja.hidden = false;
   caja.className = `mensaje ${mensaje.tipo}`;
   caja.innerHTML = `<p>${esc(mensaje.texto)}</p>
-    <button type="button" class="boton-texto" data-accion="cerrar-mensaje">Cerrar</button>`;
+    <div class="botones">
+      ${mensaje.enlace ? `<a class="boton primario" href="${esc(mensaje.enlace.href)}">${esc(mensaje.enlace.texto)}</a>` : ""}
+      <button type="button" class="boton-texto" data-accion="cerrar-mensaje">Cerrar</button>
+    </div>`;
 }
 
 function render() {
@@ -58,8 +70,18 @@ function render() {
   });
   document.getElementById("titulo-torneo").textContent = t.nombre;
   document.title = `${t.nombre} | minitab`;
+  pintarInsignia();
   contenido.innerHTML = VISTAS[p]();
   pintarMensaje();
+  pintarNube();
+}
+
+/** En la pestaña Clasificación, cuántos empates quedan por decidir a mano. */
+function pintarInsignia() {
+  const enlace = document.querySelector('[data-pestana="clasificacion"]');
+  if (!enlace) return;
+  const n = M.gruposEmpatados(t).filter((g) => !g.resuelto).length;
+  enlace.innerHTML = `Clasificación${n ? ` <span class="insignia" title="Empates sin decidir">${n}</span>` : ""}`;
 }
 
 // --- utilidades ------------------------------------------------------------------------
@@ -253,13 +275,11 @@ function vistaRondas() {
       <h2>Rondas</h2>
       ${panelSorteo()}
     </section>
-    ${empate ? panelEmpate() : ""}
     ${borrador ? vistaBorrador() : ""}
     ${[...t.rondas].reverse().map(vistaRonda).join("")}`;
 }
 
 function panelSorteo() {
-  if (empate) return `<p>Hay que resolver un empate antes de sortear.</p>`;
   if (borrador) return `<p>Tienes un borrador sin confirmar. Revísalo abajo y confírmalo o descártalo.</p>`;
   const final = t.rondas.find((r) => r.fase === "final");
   if (final) {
@@ -314,6 +334,7 @@ function panelSorteo() {
         <p class="ayuda">${conSemis
           ? "Con los 8 primeros disponibles: 1º, 4º, 5º y 8º en una sala; 2º, 3º, 6º y 7º en la otra. Pasan dos de cada sala a la final."
           : "Con los 4 primeros disponibles."} Se cambia en la pestaña Torneo.</p>
+        ${avisoEmpateCorte()}
         <button type="button" class="boton" data-accion="${conSemis ? "sortear-semis" : "sortear-final"}">${conSemis ? "Sortear las semifinales" : "Sortear la final"}</button>
       </div>` : ""}
     </div>
@@ -549,15 +570,39 @@ function puestosDesdeSumas(sumas) {
 // --- pestaña: clasificación ------------------------------------------------------------------
 
 function vistaClasificacion() {
+  const grupos = M.gruposEmpatados(t);
+  const enDesempate = subpestana() === "desempate";
+  const pendientes = grupos.filter((g) => !g.resuelto).length;
+  const subnav = grupos.length || enDesempate ? `
+    <nav class="subpestanas" aria-label="Clasificación">
+      <a href="#clasificacion" ${enDesempate ? "" : 'aria-current="page"'}>Clasificación</a>
+      <a href="#clasificacion/desempate" ${enDesempate ? 'aria-current="page"' : ""}>Desempate${pendientes ? ` <span class="insignia">${pendientes}</span>` : ""}</a>
+    </nav>` : "";
+  return subnav + (enDesempate ? vistaDesempate(grupos) : vistaTablas(pendientes));
+}
+
+function vistaTablas(pendientes) {
   const equipos = M.tabEquipos(t, verComoPublico);
   const oradores = M.tabOradores(t, verComoPublico, verComoPublico ? t.top_oradores : null);
   const hay = equipos.some((f) => f.debates);
+  const puesto = (f) => {
+    if (verComoPublico) return f.puesto;
+    if (f.empate) return `${f.puesto} <a class="etiqueta empate" href="#clasificacion/desempate" title="Empatado: decide quién queda por delante">empate</a>`;
+    if (f.a_mano) return `${f.puesto} <span class="etiqueta" title="Puesto decidido a mano en Desempate">a mano</span>`;
+    return f.puesto;
+  };
   return `
     <section class="bloque">
       <h2>Clasificación</h2>
       <label class="casilla"><input type="checkbox" data-campo="ui:verComoPublico" ${checked(verComoPublico)}>
         Ver solo lo que ve el público (rondas con resultados publicados)</label>
       ${hay ? "" : `<p class="vacio">Todavía no hay resultados${verComoPublico ? " publicados" : ""}.</p>`}
+      ${hay && pendientes && !verComoPublico ? `
+      <div class="aviso-empate">
+        <p>${pendientes === 1 ? "Hay un empate" : `Hay ${pendientes} empates`} que no se deshacen ni con los puntos de orador ni con los
+          primeros y segundos puestos.${empateEnElCorte() ? ` Uno de ellos decide quién pasa a ${destinoEliminatoria()}.` : ""}</p>
+        <a class="boton primario" href="#clasificacion/desempate">Ir a desempatar</a>
+      </div>` : ""}
     </section>
     ${hay ? `
     <section class="bloque">
@@ -565,14 +610,18 @@ function vistaClasificacion() {
       <div class="tabla-scroll">
         <table class="tabla clasificacion">
           <thead><tr><th class="num">Puesto</th><th>Equipo</th><th class="num">Puntos</th><th class="num">Suma de oradores</th>
+            ${verComoPublico ? "" : `<th class="num" title="Primeros puestos">1º</th><th class="num" title="Segundos puestos">2º</th>`}
             ${verComoPublico ? "" : POSICIONES.map((p) => `<th class="num" title="Veces en ${p}">${p}</th>`).join("")}</tr></thead>
           <tbody>${equipos.map((f) => `
-            <tr><td class="num">${f.puesto}</td><td>${esc(f.equipo)}</td><td class="num fuerte">${f.puntos}</td>
+            <tr class="${f.empate && !verComoPublico ? "fila-empate" : ""}"><td class="num puesto-tab">${puesto(f)}</td><td>${esc(f.equipo)}</td><td class="num fuerte">${f.puntos}</td>
               <td class="num">${f.suma_oradores}</td>
+              ${verComoPublico ? "" : `<td class="num">${f.primeros}</td><td class="num">${f.segundos}</td>`}
               ${verComoPublico ? "" : f.posiciones.map((n) => `<td class="num ${n > 1 ? "alerta" : ""}">${n}</td>`).join("")}</tr>`).join("")}
           </tbody>
         </table>
       </div>
+      <p class="ayuda">Orden: puntos, suma de puntos de orador, número de primeros puestos y número de segundos puestos.
+        Si aun así hay empate, se decide a mano en Desempate.</p>
     </section>
     <section class="bloque">
       <h2>Oradores</h2>
@@ -588,10 +637,84 @@ function vistaClasificacion() {
     </section>` : ""}`;
 }
 
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+/** ¿Hay algún empate decidido a mano que deja a unos dentro y a otros fuera del corte? */
+function corteDecididoAMano(grupos) {
+  let ids;
+  try { ids = new Set(M.clasificados(t, t.eliminatorias === "semifinales" ? 8 : 4).ids); } catch { return false; }
+  return grupos.some((g) => g.orden.length && g.ids.some((id) => ids.has(id)) &&
+    g.ids.some((id) => !ids.has(id) && M.equipo(t, id).activo));
+}
+
+function vistaDesempate(grupos) {
+  const corte = empateEnElCorte();
+  const enCorte = (g) => Boolean(corte && corte.candidatos.some((id) => g.ids.includes(id)));
+  const listo = !corte && !borrador && !t.rondas.some((r) => r.eliminatoria) && (empate || corteDecididoAMano(grupos)) ? `
+    <section class="bloque aviso-listo">
+      <p>Empate resuelto. Ya puedes sortear ${destinoEliminatoria()}.</p>
+      <button type="button" class="boton primario" data-accion="sortear-tras-desempate">Sortear ${destinoEliminatoria()}</button>
+    </section>` : "";
+  if (!grupos.length) {
+    return `${listo}
+      <section class="bloque">
+        <h2>Desempate</h2>
+        <p class="vacio">No hay ningún empate: cada equipo tiene su propio puesto.</p>
+        <a class="boton" href="#clasificacion">Volver a la clasificación</a>
+      </section>`;
+  }
+  // Primero el que decide quién pasa; luego los que faltan por decidir; al final los ya decididos.
+  const orden = [...grupos].sort((a, b) => (enCorte(b) - enCorte(a)) || (a.resuelto - b.resuelto) || (a.puesto - b.puesto));
+  return `${listo}
+    <section class="bloque">
+      <h2>Desempate</h2>
+      <p>Estos equipos siguen empatados después de mirar los puntos, la suma de puntos de orador y cuántos primeros y
+        segundos puestos tiene cada uno. Pulsa el equipo que queda por delante.</p>
+      <p class="ayuda">Solo hace falta decidirlo cuando cambia quién pasa a ${destinoEliminatoria()}; el resto es opcional.
+        Si cambia algún resultado y el empate ya no es el mismo, habrá que volver a decidirlo.</p>
+    </section>
+    ${orden.map((g) => tarjetaEmpate(g, enCorte(g) ? corte : null)).join("")}`;
+}
+
+function tarjetaEmpate(g, corte) {
+  const c = g.criterios;
+  const siguiente = g.puesto + g.orden.length;
+  const ultimo = g.puesto + g.ids.length - 1;
+  const titulo = g.resuelto
+    ? `Puestos ${g.puesto} a ${ultimo}: decidido`
+    : `Empate en el puesto ${siguiente}`;
+  const disponible = (id) => M.equipo(t, id).activo;
+  return `
+    <section class="bloque grupo-empate ${corte ? "en-corte" : ""} ${g.resuelto ? "resuelto" : ""}">
+      <h2>${titulo}</h2>
+      ${corte ? `<p class="etiqueta-corte">Decide quién entra en ${destinoEliminatoria()}: ${corte.plazas === 1 ? "queda 1 plaza" : `quedan ${corte.plazas} plazas`}.</p>` : ""}
+      <p class="ayuda">Todos tienen ${plural(c.puntos, "punto", "puntos")}, ${c.suma_oradores} de puntos de orador,
+        ${plural(c.primeros, "primer puesto", "primeros puestos")} y ${plural(c.segundos, "segundo puesto", "segundos puestos")}.</p>
+      ${g.orden.length ? `
+      <ol class="orden-decidido" start="${g.puesto}">
+        ${g.orden.map((id) => `<li><strong>${esc(nombreEquipo(id))}</strong>${disponible(id) ? "" : " (no disponible)"}</li>`).join("")}
+      </ol>` : ""}
+      ${g.resuelto ? "" : `
+      <p class="pregunta">¿Quién queda ${ordinal(siguiente)}?</p>
+      <div class="lista-desempate">
+        ${g.pendientes.map((id) => `
+          <button type="button" class="banco banco-desempate" data-accion="desempatar" data-firma="${esc(g.firma)}" data-equipo="${esc(id)}">
+            <span class="equipo-nombre">${esc(nombreEquipo(id))}</span>
+            <span class="nivel">${disponible(id) ? "Pulsa si gana el desempate" : "No disponible: no puede pasar a la siguiente fase"}</span>
+          </button>`).join("")}
+      </div>`}
+      <div class="botones">
+        ${g.resuelto ? "" : `<button type="button" class="boton" data-accion="desempate-azar" data-firma="${esc(g.firma)}">Elegir al azar</button>`}
+        ${g.orden.length ? `<button type="button" class="boton-texto" data-accion="desempate-deshacer" data-firma="${esc(g.firma)}">${g.resuelto && g.ids.length === 2 ? "Deshacer" : "Deshacer la última elección"}</button>` : ""}
+      </div>
+    </section>`;
+}
+
 // --- pestaña: datos -----------------------------------------------------------------------
 
 function vistaDatos() {
   return `
+    <section class="bloque" id="panel-drive">${panelDrive()}</section>
     <section class="bloque">
       <h2>Copia del torneo</h2>
       <p>El torneo se guarda solo en este navegador. Descarga una copia al acabar cada ronda y para pasárselo a otra persona.</p>
@@ -619,6 +742,151 @@ function vistaDatos() {
       </div>
       <p class="ayuda">Las dos opciones sustituyen el torneo actual. Descarga antes una copia si lo quieres conservar.</p>
     </section>`;
+}
+
+// --- Google Drive -----------------------------------------------------------------------------
+
+const hora = (d) => d ? new Date(d).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : "";
+const avisoDesvincular = () => (N.nube.archivoId
+  ? `\n\nEste navegador dejará de guardar en Drive («${N.nube.nombre}»). El archivo de Drive no se toca.` : "");
+
+function textoEstadoNube() {
+  const n = N.nube;
+  return {
+    "local": "Sin Drive",
+    "sin-sesion": "Drive: conecta para seguir",
+    "al-dia": `Drive: guardado ${hora(n.ultimoGuardado)}`,
+    "pendiente": "Drive: guardando…",
+    "guardando": "Drive: guardando…",
+    "conflicto": "Drive: hay un conflicto",
+    "error": "Drive: error",
+    "solo-lectura": "Drive: solo lectura",
+  }[n.estado] ?? "";
+}
+
+function panelDrive() {
+  const n = N.nube;
+  if (!N.configurado()) {
+    return `
+      <h2>Google Drive</h2>
+      <p>La conexión con Google Drive todavía no está configurada. Quien lleva el repositorio tiene que rellenar
+        <code>docs/js/app/config-drive.js</code> con los datos de su proyecto de Google Cloud (los pasos están en el README).</p>`;
+  }
+  const comoCompartir = `
+    <details class="desplegable">
+      <summary>Cómo compartirlo con el resto de adjudicadores</summary>
+      <ol class="pasos">
+        <li>Pulsa <strong>Abrir la carpeta en Drive</strong> y, en Drive, <strong>Compartir</strong>: añade sus correos como <strong>Editor</strong>.</li>
+        <li>Cada persona abre esta web, va a <strong>Datos → Abrir un torneo de Drive</strong>, entra con su cuenta de Google y elige el archivo
+          (lo verá en «Compartidos conmigo»).</li>
+        <li>Desde ese momento todos trabajáis sobre el mismo archivo: los cambios se guardan solos y a los demás les llegan en unos segundos.</li>
+      </ol>
+      <p class="ayuda">Los borradores de sorteo no se comparten: solo se guarda en Drive lo que confirmas.
+        Quien no esté en la carpeta no puede ver nada, aunque la web sea pública.</p>
+    </details>`;
+  if (!n.archivoId) {
+    return `
+      <h2>Google Drive</h2>
+      <p>Guarda el torneo en Google Drive para no perderlo y compartirlo con el resto de adjudicadores. Cada persona entra con
+        su propia cuenta de Google, y la web solo puede ver los archivos de minitab que esa persona crea o elige, nunca el resto de su Drive.</p>
+      <div class="botones">
+        <button type="button" class="boton primario" data-accion="drive-crear">Crear en mi Drive (carpeta nueva)</button>
+        <button type="button" class="boton" data-accion="drive-crear-en-carpeta">Guardar en una carpeta que ya tengo</button>
+        <button type="button" class="boton" data-accion="drive-abrir">Abrir un torneo de Drive</button>
+      </div>
+      ${comoCompartir}`;
+  }
+  const estado = {
+    "sin-sesion": "Para seguir guardando en Drive, conecta con tu cuenta de Google.",
+    "al-dia": `Todo guardado en Drive (${hora(n.ultimoGuardado)}).`,
+    "pendiente": "Guardando en Drive…",
+    "guardando": "Guardando en Drive…",
+    "conflicto": "Hay un conflicto con Drive: arriba tienes las opciones.",
+    "error": n.mensaje,
+    "solo-lectura": "Solo tienes permiso de lectura en este archivo: ves los cambios de los demás, pero los tuyos no se guardan en Drive.",
+  }[n.estado] ?? "";
+  return `
+    <h2>Google Drive</h2>
+    <p>Este torneo se guarda en <strong>${esc(n.nombre)}</strong>.</p>
+    <p class="estado-nube ${n.estado}">${esc(estado)}</p>
+    <div class="botones">
+      ${N.conectado() ? "" : `<button type="button" class="boton primario" data-accion="drive-conectar">Conectar con Google Drive</button>`}
+      ${n.carpetaUrl ? `<a class="boton" href="${esc(n.carpetaUrl)}" target="_blank" rel="noopener">Abrir la carpeta en Drive</a>` : ""}
+      ${N.conectado() ? `<button type="button" class="boton" data-accion="drive-comprobar">Buscar cambios ahora</button>` : ""}
+      <button type="button" class="boton" data-accion="drive-abrir">Abrir otro torneo de Drive</button>
+      <button type="button" class="boton-texto peligro" data-accion="drive-desvincular">Dejar de usar Drive en este navegador</button>
+    </div>
+    ${comoCompartir}`;
+}
+
+function avisoNube() {
+  const n = N.nube;
+  if (n.estado === "conflicto" && n.conflicto) {
+    return `
+      <div class="aviso-nube conflicto">
+        <p><strong>${esc(n.conflicto.quien)}</strong> ha cambiado el torneo en Drive mientras tú también hacías cambios.
+          ¿Con qué versión te quedas?</p>
+        <div class="botones">
+          <button type="button" class="boton primario" data-accion="drive-usar-drive">Usar la de Drive (pierdo mis cambios)</button>
+          <button type="button" class="boton" data-accion="drive-usar-mio">Quedarme con la mía (sobrescribe Drive)</button>
+          <button type="button" class="boton-texto" data-accion="descargar-copia">Descargar antes una copia de la mía</button>
+        </div>
+      </div>`;
+  }
+  if (n.estado === "sin-sesion" && n.mensaje) {
+    return `
+      <div class="aviso-nube">
+        <p>${esc(n.mensaje)}</p>
+        <button type="button" class="boton primario" data-accion="drive-conectar">Conectar con Google Drive</button>
+      </div>`;
+  }
+  if (n.estado === "error") {
+    return `
+      <div class="aviso-nube conflicto">
+        <p>No se ha podido guardar en Drive: ${esc(n.mensaje)} Tus cambios siguen en este navegador.</p>
+        <button type="button" class="boton" data-accion="drive-reintentar">Reintentar</button>
+      </div>`;
+  }
+  return "";
+}
+
+/** Repinta solo lo de Drive (sin tocar formularios a medias). */
+function pintarNube() {
+  const indicador = document.getElementById("estado-drive");
+  if (indicador) {
+    indicador.hidden = !N.configurado();
+    indicador.textContent = textoEstadoNube();
+    indicador.className = `estado-drive ${N.nube.estado}`;
+  }
+  const aviso = document.getElementById("aviso-nube");
+  if (aviso) aviso.innerHTML = avisoNube();
+  const panel = document.getElementById("panel-drive");
+  if (panel) panel.innerHTML = panelDrive();
+}
+
+const focoEnCampo = () => {
+  const el = document.activeElement;
+  return Boolean(el && contenido.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+};
+
+function recibirDeDrive(datos, quien, juntados = false) {
+  t = M.normalizar(datos);
+  textoGuardado = JSON.stringify(t);
+  guardarTorneo(t);
+  render();
+  avisar("ok", juntados
+    ? `${quien} había cambiado otras cosas a la vez: se han juntado con las tuyas.`
+    : `Cambios de ${quien} cargados desde Drive.`);
+}
+
+async function conDrive(promesa, ok) {
+  try {
+    const r = await promesa;
+    if (ok) ok(r);
+  } catch (e) {
+    avisar("error", e.message);
+  }
+  pintarNube();
 }
 
 const VISTAS = {
@@ -697,20 +965,78 @@ function sortear() {
   render();
 }
 
-function sortearEliminatoria(fase, desempate = null, nota = null) {
+/** Si el corte para la primera eliminatoria está empatado y sin decidir: el EmpateEnCorte. */
+function empateEnElCorte() {
+  if (!t.rondas.length || t.rondas.some((r) => r.eliminatoria)) return null;
+  try {
+    M.clasificados(t, t.eliminatorias === "semifinales" ? 8 : 4);
+    return null;
+  } catch (e) {
+    return e instanceof M.EmpateEnCorte ? e : null;
+  }
+}
+
+const destinoEliminatoria = () => (t.eliminatorias === "semifinales" ? "las semifinales" : "la final");
+const listaNombres = (ids) => {
+  const n = ids.map(nombreEquipo);
+  return n.length > 1 ? `${n.slice(0, -1).join(", ")} y ${n.at(-1)}` : n[0] ?? "";
+};
+
+function textoEmpateCorte(e) {
+  const plazas = e.plazas === 1 ? "queda 1 plaza" : `quedan ${e.plazas} plazas`;
+  return `Hay un empate en el corte para ${destinoEliminatoria()}: ${listaNombres(e.candidatos)} tienen los mismos puntos, ` +
+    `puntos de orador, primeros y segundos puestos, y ${plazas}. Decide quién queda por delante.`;
+}
+
+function avisoEmpateCorte() {
+  const e = empateEnElCorte();
+  if (!e) return "";
+  return `
+    <div class="aviso-empate" role="alert">
+      <p>${esc(textoEmpateCorte(e))}</p>
+      <a class="boton primario" href="#clasificacion/desempate">Ir a desempatar</a>
+    </div>`;
+}
+
+/** Si hay un borrador de eliminatoria y el desempate cambia quién pasa, ese borrador ya no vale. */
+function revisarBorradorTrasDesempate() {
+  const r = borrador?.ronda;
+  if (!r?.eliminatoria || t.rondas.some((x) => x.eliminatoria)) return false;
+  const enBorrador = new Set(r.debates.flatMap((d) => Object.values(d.equipos)));
+  let ids = null;
+  try { ids = M.clasificados(t, r.fase === "semifinales" ? 8 : 4).ids; } catch { /* vuelve a haber empate */ }
+  if (ids && ids.length === enBorrador.size && ids.every((id) => enBorrador.has(id))) return false;
+  borrador = null;
+  empate = { fase: r.fase === "semifinales" ? "semifinales" : "final", metodo: null };
+  avisar("error", `He descartado el borrador de ${r.fase === "semifinales" ? "las semifinales" : "la final"}: con este desempate cambia quién pasa.`);
+  return true;
+}
+
+function sortearEliminatoria(fase, metodoElegido = null) {
   seleccion = null;
-  const metodo = desempate ? empate.metodo
-    : document.getElementById("metodo-eliminatoria")?.value ?? borrador?.metodo ?? "rotacion";
+  const metodo = metodoElegido
+    ?? document.getElementById("metodo-eliminatoria")?.value ?? borrador?.metodo ?? "rotacion";
   try {
     const ronda = fase === "semifinales"
-      ? M.generarSemifinales(t, { metodo, desempate })
-      : M.generarFinal(t, { metodo, desempate });
+      ? M.generarSemifinales(t, { metodo })
+      : M.generarFinal(t, { metodo });
     const cuantos = fase === "semifinales" ? 8 : 4;
     const hayFaseAnterior = fase === "final" && t.rondas.some((r) => r.fase === "semifinales");
-    const retirados = hayFaseAnterior ? [] : M.clasificados(t, cuantos, { desempate }).retirados;
-    const destino = fase === "semifinales" ? "a las semifinales" : "a la final";
-    const extra = retirados.map((id) => `${nombreEquipo(id)} no va ${destino} porque no está disponible: entra el siguiente.`);
-    if (nota) extra.unshift(nota);
+    const extra = [];
+    if (!hayFaseAnterior) {
+      const { ids, retirados } = M.clasificados(t, cuantos);
+      const destino = fase === "semifinales" ? "a las semifinales" : "a la final";
+      extra.push(...retirados.map((id) => `${nombreEquipo(id)} no va ${destino} porque no está disponible: entra el siguiente.`));
+      // Empates del corte que se han decidido a mano
+      const dentro = new Set(ids);
+      for (const g of M.gruposEmpatados(t)) {
+        const si = g.ids.filter((id) => dentro.has(id));
+        const no = g.ids.filter((id) => !dentro.has(id) && M.equipo(t, id).activo);
+        if (si.length && no.length) {
+          extra.unshift(`Por el desempate decidido a mano, ${listaNombres(si)} ${si.length > 1 ? "van" : "va"} ${destino} y ${listaNombres(no)} no.`);
+        }
+      }
+    }
     try { extra.push(...M.asignarJueces(t, ronda).filter((a) => a.includes("se queda sin sala"))); } catch (e) { extra.push(e.message); }
     borrador = { ronda, avisos: [], metodo };
     empate = null;
@@ -719,42 +1045,14 @@ function sortearEliminatoria(fase, desempate = null, nota = null) {
   } catch (e) {
     if (e instanceof M.EmpateEnCorte) {
       borrador = null;               // el borrador anterior ya no vale
-      empate = { fase, metodo, candidatos: e.candidatos, plazas: e.plazas, error: null };
+      empate = { fase, metodo };
       guardar();
+      avisar("error", textoEmpateCorte(e), { href: "#clasificacion/desempate", texto: "Ir a desempatar" });
     } else {
       avisar("error", e.message);
     }
   }
   render();
-}
-
-function panelEmpate() {
-  const estado = M.estadoEquipos(t);
-  const destino = empate.fase === "semifinales" ? "las semifinales" : "la final";
-  const plazas = empate.plazas === 1 ? "queda 1 plaza" : `quedan ${empate.plazas} plazas`;
-  const tipo = empate.plazas === 1 ? "radio" : "checkbox";
-  return `
-    <section class="bloque desempate">
-      <h2>Empate en el corte</h2>
-      <p>Estos equipos tienen los mismos puntos y la misma suma de oradores, y ${plazas} para ${destino}.
-        Marca quién pasa:</p>
-      <form data-accion="resolver-empate">
-        <div class="lista-desempate">
-          ${empate.candidatos.map((id) => `
-            <label class="banco banco-ganador">
-              <input type="${tipo}" name="pasa" value="${id}">
-              <span class="equipo-nombre">${esc(nombreEquipo(id))}</span>
-              <span class="nivel">${estado[id].puntos} ${estado[id].puntos === 1 ? "punto" : "puntos"}, ${estado[id].suma_oradores} de puntos de orador</span>
-            </label>`).join("")}
-        </div>
-        ${empate.error ? `<p class="error" role="alert">${esc(empate.error)}</p>` : ""}
-        <div class="botones">
-          <button class="boton primario">Sortear con ${empate.plazas === 1 ? "este equipo" : "estos equipos"}</button>
-          <button type="button" class="boton" data-accion="empate-azar">Elegir al azar</button>
-          <button type="button" class="boton-texto" data-accion="empate-cancelar">Cancelar</button>
-        </div>
-      </form>
-    </section>`;
 }
 
 const ACCIONES = {
@@ -826,21 +1124,72 @@ const ACCIONES = {
   // sorteo
   sortear,
   "sortear-semis": () => sortearEliminatoria("semifinales"),
-  "resolver-empate": (_, form) => {
-    const elegidos = [...form.querySelectorAll('input[name="pasa"]:checked')].map((x) => x.value);
-    if (elegidos.length !== empate.plazas) {
-      empate.error = empate.plazas === 1 ? "Marca un equipo." : `Marca ${empate.plazas} equipos.`;
+
+  // Google Drive (las que abren la ventana de Google llaman a N.* dentro del mismo clic)
+  "drive-conectar": () => conDrive(N.conectar(), () => avisar("ok", "Conectado con Google Drive.")),
+  "drive-crear": () => conDrive(N.crear({ carpetaNueva: true }), (aviso) =>
+    avisar("ok", aviso ?? "Torneo guardado en tu Drive. Ahora pulsa «Abrir la carpeta en Drive» para compartirla.")),
+  "drive-crear-en-carpeta": () => conDrive(N.crear({ carpetaNueva: false }), (aviso) => {
+    if (N.nube.archivoId) avisar("ok", aviso ?? "Torneo guardado en esa carpeta de Drive.");
+  }),
+  "drive-abrir": () => {
+    const hayAlgo = t.equipos.length || t.rondas.length;
+    if (hayAlgo && !N.nube.archivoId && !confirm("El torneo de Drive sustituirá al que tienes en este navegador. ¿Seguro? " +
+      "(Si quieres conservarlo, cancela y descarga antes una copia.)")) return;
+    conDrive(N.abrir(), (datos) => {
+      if (!datos) return;
+      t = M.normalizar(datos);
+      textoGuardado = JSON.stringify(t);
+      borrador = null;
+      empate = null;
+      guardar();
+      render();
+      avisar("ok", `Abierto «${N.nube.nombre}» de Drive. Los cambios se guardarán ahí.`);
+    });
+  },
+  "drive-comprobar": () => conDrive(N.comprobar()),
+  "drive-reintentar": () => { N.cambio(); pintarNube(); },
+  "drive-usar-drive": () => { N.resolver("drive"); pintarNube(); },
+  "drive-usar-mio": () => { N.resolver("mio"); pintarNube(); },
+  "drive-desvincular": () => {
+    if (!confirm(`Este navegador dejará de guardar en «${N.nube.nombre}». El archivo de Drive no se toca y el torneo sigue aquí. ¿Seguro?`)) return;
+    N.desvincular();
+    render();
+  },
+  desempatar: ({ firma, equipo }) => {
+    try {
+      M.elegirEnDesempate(t, firma, equipo);
+    } catch (e) {
+      avisar("error", e.message);
       return render();
     }
-    const nombres = elegidos.map(nombreEquipo).join(", ");
-    sortearEliminatoria(empate.fase, elegidos, `Desempate elegido a mano: pasa${elegidos.length > 1 ? "n" : ""} ${nombres}.`);
+    revisarBorradorTrasDesempate();
+    guardar();
+    render();
   },
-  "empate-azar": () => {
-    const elegidos = M.crearAzar().sample(empate.candidatos, empate.plazas);
-    const nombres = elegidos.map(nombreEquipo).join(", ");
-    sortearEliminatoria(empate.fase, elegidos, `Desempate al azar: pasa${elegidos.length > 1 ? "n" : ""} ${nombres}.`);
+  "desempate-azar": ({ firma }) => {
+    const g = M.gruposEmpatados(t).find((x) => x.firma === firma);
+    if (!g || g.resuelto) return render();
+    const id = M.crearAzar().choice(g.pendientes);
+    M.elegirEnDesempate(t, firma, id);
+    const descartado = revisarBorradorTrasDesempate();
+    guardar();
+    render();
+    if (!descartado) avisar("ok", `Elegido al azar: ${nombreEquipo(id)} queda por delante.`);
   },
-  "empate-cancelar": () => { empate = null; render(); },
+  "desempate-deshacer": ({ firma }) => {
+    const g = M.gruposEmpatados(t).find((x) => x.firma === firma);
+    if (g) M.deshacerDesempate(t, firma, g.ids);
+    revisarBorradorTrasDesempate();
+    guardar();
+    render();
+  },
+  "sortear-tras-desempate": () => {
+    const { fase, metodo } = empate ?? { fase: t.eliminatorias === "semifinales" ? "semifinales" : "final", metodo: null };
+    history.pushState(null, "", "#rondas");
+    sortearEliminatoria(fase, metodo);
+    window.scrollTo(0, 0);
+  },
   "sortear-final": () => sortearEliminatoria("final"),
   "repartir-jueces": () => {
     seleccion = null;
@@ -998,7 +1347,8 @@ const ACCIONES = {
   },
   "descargar-publico": () => descargar("publico.json", M.vistaPublica(t)),
   ejemplo: () => {
-    if (!confirm("Se sustituirá el torneo actual por uno de ejemplo. ¿Seguro?")) return;
+    if (!confirm("Se sustituirá el torneo actual por uno de ejemplo. ¿Seguro?" + avisoDesvincular())) return;
+    N.desvincular();
     t = torneoDeEjemplo();
     borrador = null;
     empate = null;
@@ -1008,7 +1358,8 @@ const ACCIONES = {
     avisar("ok", "Torneo de ejemplo cargado: 16 equipos, 5 jueces y un trainee. Ve a Rondas para sortear.");
   },
   nuevo: () => {
-    if (!confirm("Se borrará todo el torneo de este navegador. ¿Seguro?")) return;
+    if (!confirm("Se borrará todo el torneo de este navegador. ¿Seguro?" + avisoDesvincular())) return;
+    N.desvincular();
     t = M.nuevoTorneo();
     borrador = null;
     empate = null;
@@ -1059,7 +1410,8 @@ async function cambiarCampo(el) {
     try {
       const datos = await leerJSON(archivo);
       if (!Array.isArray(datos.equipos) || !Array.isArray(datos.rondas)) throw new Error("Este archivo no es una copia de minitab.");
-      if (!confirm(`Se sustituirá el torneo actual por «${datos.nombre}». ¿Seguro?`)) return;
+      if (!confirm(`Se sustituirá el torneo actual por «${datos.nombre}». ¿Seguro?` + avisoDesvincular())) return;
+      N.desvincular();
       t = M.normalizar(datos);
       borrador = null;
       empate = null;
@@ -1115,7 +1467,12 @@ window.addEventListener("storage", (ev) => {
   }
 });
 
-window.addEventListener("hashchange", () => { seleccion = null; render(); window.scrollTo(0, 0); });
+window.addEventListener("hashchange", () => {
+  seleccion = null;
+  if (mensaje?.enlace && location.hash === mensaje.enlace.href) mensaje = null;   // ya estás donde decía
+  render();
+  window.scrollTo(0, 0);
+});
 
 // --- arrastrar y soltar en el borrador ---------------------------------------------------------
 
@@ -1156,4 +1513,10 @@ activarArrastre({
   },
 });
 
+N.iniciar({
+  datos: () => t,
+  alCambiar: pintarNube,
+  alRecibir: recibirDeDrive,
+  pausar: () => editando !== null || focoEnCampo(),
+});
 render();
